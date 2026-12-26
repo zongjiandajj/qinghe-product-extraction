@@ -13,6 +13,7 @@ from app.domain import Item, clean, inspect, review_candidates
 DDL = """
 CREATE TABLE IF NOT EXISTS jobs(
  id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, digest TEXT NOT NULL, created REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS by_created ON jobs(created DESC,id DESC);
 CREATE TABLE IF NOT EXISTS items(
  id INTEGER PRIMARY KEY, job TEXT NOT NULL REFERENCES jobs(id), category TEXT NOT NULL, text TEXT NOT NULL,
  status TEXT NOT NULL DEFAULT 'queued', version INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
@@ -169,25 +170,63 @@ class Store:
         ms = round((time.perf_counter() - start) * 1000)
         state = "failed" if error else "review"
         with self.connect(True) as db:
-            db.execute(
-                """UPDATE items SET status=?,raw=?,report=?,error=?,ms=?,version=version+1 WHERE id=?""",
-                (state, raw, dump(report), error, ms, row["id"]),
+            # claim() returns the pre-claim row and advances its version once.
+            saved = db.execute(
+                """UPDATE items SET status=?,raw=?,report=?,error=?,ms=?,version=version+1
+                   WHERE id=? AND status='running' AND version=?""",
+                (state, raw, dump(report), error, ms, row["id"], row["version"] + 1),
             )
+            if not saved.rowcount:
+                return True  # A newer attempt or a recovered decision owns this item.
             detail = dict(model=model, raw=raw, error=error, ms=ms)
             if report and report.get("aliases"):
                 detail["aliases"] = report["aliases"]
             event(db, row["id"], state, detail)
         return True
 
-    def jobs(self):
+    def list_jobs(self, state="all", q="", after=None, limit=12):
+        """Seek by stable creation order. Count the full batch, focus the first match."""
         with self.connect() as db:
-            return [
+            params = {"state": state, "query": q.strip(), "take": limit + 1}
+            seek = ""
+            if after:
+                anchor = require(
+                    db.execute("SELECT created FROM jobs WHERE id=?", (after,)).fetchone()
+                )
+                params.update(created=anchor["created"], anchor=after)
+                seek = "AND (j.created,j.id) < (:created,:anchor)"
+            rows = [
                 dict(r)
-                for r in db.execute("""SELECT j.id,j.created,count(*) total,
-                sum(status IN ('queued','running')) pending,sum(status='failed') failed,
-                sum(status='review') review,sum(status='approved') approved,sum(status='rejected') rejected
-                FROM jobs j JOIN items i ON j.id=i.job GROUP BY j.id ORDER BY created DESC LIMIT 100""")
+                for r in db.execute(
+                    f"""WITH page AS (
+                    SELECT j.id,j.created,
+                    (SELECT m.id FROM items m WHERE m.job=j.id
+                      AND (:state='all' OR m.status=:state
+                        OR (:state='open' AND m.status IN ('review','failed'))
+                        OR (:state='pending' AND m.status IN ('queued','running')))
+                      AND (:query='' OR instr(m.text,:query)>0 OR instr(j.id,lower(:query))=1)
+                      ORDER BY m.id LIMIT 1) AS focus
+                    FROM jobs j WHERE focus IS NOT NULL {seek}
+                    ORDER BY j.created DESC,j.id DESC LIMIT :take
+                )
+                SELECT p.id,p.created,p.focus,count(*) total,
+                    sum(i.status IN ('queued','running')) pending,sum(i.status='failed') failed,
+                    sum(i.status='review') review,sum(i.status='approved') approved,
+                    sum(i.status='rejected') rejected
+                FROM page p JOIN items i ON i.job=p.id GROUP BY p.id
+                ORDER BY p.created DESC,p.id DESC""",
+                    params,
+                )
             ]
+            return dict(
+                rows=rows[:limit], next=rows[limit - 1]["id"] if len(rows) > limit else None
+            )
+
+    def jobs(self):
+        rows = self.list_jobs(limit=100)["rows"]
+        for row in rows:
+            row.pop("focus")
+        return rows
 
     def get(self, job):
         with self.connect() as db:

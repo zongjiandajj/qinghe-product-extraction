@@ -88,6 +88,8 @@ flowchart LR
 - `app/inference.py` 与 `scripts/` 共享训练和推理模板。`configs/` 保存两套训练参数，`data/` 收录虚构样本。
 - `app/static/` 提供[复核台](docs/screens/conflict.png)与[对照实验](docs/screens/compare.png)。`tests/` 重算归档预测、验证并发和异常分支。
 
+[任务记录](docs/api.md#查找历史批次)支持按原文、批次号和复核状态查找，点击批次直接回到匹配商品。[真实 LoRA 复核演示](docs/prices.md#走一遍真实模型复核)覆盖标签别名、冲突退回和导出。
+
 ## 回归测试
 
 ```sh

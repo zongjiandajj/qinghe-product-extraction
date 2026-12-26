@@ -45,3 +45,9 @@ PY
 ```
 
 只核对归档可运行 `python -m pytest -q tests/test_prices.py`，无需下载权重。不同设备的浮点计算、生成文本和耗时可能不同。
+
+## 走一遍真实模型复核
+
+安装模型依赖、Playwright 和本机 Chrome 后，执行 `python -m scripts.adapter_walk --device mps`。脚本启动独立 Uvicorn 子进程，绑定随机本机端口和临时 SQLite 库，离线加载现有基座与 LoRA，关闭时清理进程与临时库。它不使用归档预测替代模型。不同权重或设备可能产生不同的输出，脚本会在结果不符合预期时失败。
+
+本机用 Chrome 批量提交 P01a 和 P03b。前者识别「售价 → 价格」，核对 82.00 元后批准。后者在手机宽度从任务记录检索「青野水壶」，定位 125 元和 115 元两处冲突，退回后导出仅有前者。[查看 LoRA 复核截图](screens/adapter-alias.png)

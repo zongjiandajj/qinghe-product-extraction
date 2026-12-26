@@ -255,3 +255,90 @@ def test_alias_review_keeps_source_and_needs_explicit_approval(tmp_path):
         assert decision(c, row, fields=quotes(row)).is_success
         event = c.get(f"/api/items/{row['id']}/events").json()[0]
         assert event["detail"]["aliases"] == {"售价": "价格"} and event["detail"]["raw"] == raw
+
+
+@pytest.mark.parametrize("late_output", ["{}", None])
+def test_late_generation_cannot_replace_recovered_approval(tmp_path, late_output):
+    from threading import Event
+
+    store = Store(tmp_path / "items.db")
+    store.start()
+    first = Item(**examples[0])
+    job = store.submit([first], "lease")
+    entered, finish = Event(), Event()
+
+    def slow(_):
+        entered.set()
+        assert finish.wait(5)
+        return late_output
+
+    with ThreadPoolExecutor(1) as pool:
+        stale = pool.submit(store.process, slow, "adapter")
+        try:
+            assert entered.wait(5)
+            replacement = Store(store.path)
+            replacement.start()
+            row = replacement.get(job)["items"][0]
+            assert row["status"] == "failed"
+            replacement.decide(row["id"], row["version"], "retry", {}, "")
+            replacement.process(rules, "rules")
+            row = replacement.get(job)["items"][0]
+            replacement.decide(row["id"], row["version"], "approve", quotes(row), "")
+            expected = replacement.get(job)
+            assert expected["items"][0]["status"] == "approved"
+        finally:
+            finish.set()
+        stale.result()
+    assert store.get(job) == expected
+    assert [e["kind"] for e in store.history(row["id"])] == [
+        "interrupted",
+        "retry",
+        "review",
+        "approve",
+    ]
+
+
+def test_job_history_cursor_survives_ties_and_new_jobs(tmp_path):
+    path = tmp_path / "history.db"
+    db = Store(path)
+    db.start()
+    text = Item(**examples[0])
+    jobs = [db.submit([text], f"bulk-{i}") for i in range(105)]
+    with db.connect(True) as c:
+        c.execute("UPDATE jobs SET created=100")
+        c.execute("UPDATE items SET status='review'")
+    with TestClient(create_app(path, kind="rules")) as c:
+        assert len(c.get("/api/jobs").json()) == 100
+        seen = []
+        query = {"limit": 17}
+        while True:
+            data = c.get("/api/job-history", params=query).raise_for_status().json()
+            seen.extend(row["id"] for row in data["rows"])
+            if not data["next"]:
+                break
+            if len(seen) == 17:
+                submit(c, examples)
+            query["after"] = data["next"]
+        assert seen == sorted(jobs, reverse=True)
+        for params in ({"limit": 0}, {"limit": 101}, {"state": "bad"}, {"q": "x" * 101}):
+            assert c.get("/api/job-history", params=params).status_code == 422
+        assert c.get("/api/job-history", params={"after": "0" * 32}).status_code == 404
+
+
+def test_history_matches_same_item_and_counts_whole_batch(client):
+    special = dict(category="数码", text="品名：星河U盘；备注：折扣5%_A")
+    job = submit(client, [*examples, special])
+    a, b, c, d = wait(client, job)
+    assert decision(client, a, fields=quotes(a)).is_success
+    assert decision(client, b, "reject", note="退回").is_success
+
+    def rows(**params):
+        return client.get("/api/job-history", params=params).raise_for_status().json()["rows"]
+
+    result = rows(state="review", q="%_A")
+    assert len(result) == 1 and result[0]["focus"] == d["id"]
+    assert result[0]["total"] == 4 and result[0]["review"] == 2
+    assert not rows(state="approved", q="星河")
+    assert rows(state="approved", q=job[:8])[0]["focus"] == a["id"]
+    assert rows(state="open")[0]["focus"] == c["id"]
+    assert not rows(q="' OR 1=1 --")

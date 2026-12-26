@@ -11,7 +11,7 @@ from typing import Literal
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -151,6 +151,17 @@ def create_app(path=None, predict=None, kind=None):
     @api.get("/api/jobs")
     def jobs():
         return store.jobs()
+
+    @api.get("/api/job-history")
+    def job_history(
+        state: Literal[
+            "all", "open", "pending", "review", "failed", "rejected", "approved"
+        ] = "all",
+        q: str = Query("", max_length=100),
+        after: str | None = Query(None, pattern="^[a-f0-9]{32}$"),
+        limit: int = Query(12, ge=1, le=100),
+    ):
+        return store.list_jobs(state, q, after, limit)
 
     @api.get("/api/jobs/{job}")
     def detail(job: str):

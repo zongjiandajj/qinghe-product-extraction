@@ -44,8 +44,23 @@
     </section>
     <section id="history" hidden>
       <h1>任务记录</h1>
-      <p>最近 100 批 · 点击批次继续复核</p>
+      <p>点击批次定位到第一件匹配的商品。下方统计包含同批全部商品。</p>
+      <form class="row" id="job-search">
+        <select id="job-filter" aria-label="按商品状态筛选">
+          <option value="all">全部状态</option><option value="open">待复核或失败</option>
+          <option value="pending">等待或抽取中</option><option value="review">待复核</option>
+          <option value="failed">失败</option><option value="rejected">已退回</option>
+          <option value="approved">已入库</option>
+        </select>
+        <input id="job-query" maxlength="100" aria-label="搜索任务" type="search" placeholder="商品原文关键词或批次号前缀" />
+        <button class="primary">查询</button>
+        <button type="button" id="job-clear">重置</button>
+      </form>
       <div class="card scroll" id="jobs"></div>
+      <div class="row spread" id="job-pages">
+        <span id="job-page" aria-live="polite"></span>
+        <div class="row"><button id="job-prev" disabled>上一页</button><button id="job-next" disabled>下一页</button></div>
+      </div>
     </section>
     <section id="bench" hidden>
       <h1>模型对比</h1>

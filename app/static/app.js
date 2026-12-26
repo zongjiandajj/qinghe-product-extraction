@@ -187,7 +187,49 @@ $("export").onclick = () => {
     .join("");
   $("download").showModal();
 };
-async function show(next, id) {
+let historyVisit = 0;
+let cursors = [null];
+let queryState = {state: "all", q: ""};
+async function showHistory(steps = cursors, criteria = queryState) {
+  const ticket = ++historyVisit, visit = nonce;
+  // Never overwrite typing that happened while an earlier query was in flight.
+  $("job-filter").value = criteria.state;
+  $("job-query").value = criteria.q;
+  $("jobs").textContent = "正在查询…";
+  $("job-page").textContent = "";
+  $("job-prev").disabled = $("job-next").disabled = true;
+  const query = new URLSearchParams(criteria);
+  if (steps.at(-1)) query.set("after", steps.at(-1));
+  const {rows, next} = await api("job-history?" + query);
+  if (ticket !== historyVisit || visit !== nonce) return;
+  cursors = steps;
+  queryState = criteria;
+  $("job-page").textContent = `第 ${steps.length} 页 · 本页 ${rows.length} 批`;
+  $("job-prev").disabled = steps.length === 1;
+  $("job-next").disabled = !next;
+  $("job-prev").onclick = guard(() => showHistory(steps.slice(0, -1)));
+  $("job-next").onclick = guard(() => showHistory([...steps, next]));
+  $("jobs").innerHTML = rows.length ? `<table>
+    <thead><tr><th>批次</th><th>创建时间</th><th>进度</th><th>待复核</th><th>失败</th><th>已退回</th><th>已入库</th></tr></thead>
+    <tbody>${rows.map((r,i) => `<tr>
+      <td><button class="text" data-job="${i}"># ${esc(r.id.slice(0,8))} ↗</button></td>
+      <td>${stamp(r.created)}</td><td data-label="进度">${r.total-r.pending} / ${r.total}</td>
+      ${[["待复核","review"],["失败","failed"],["已退回","rejected"],["已入库","approved"]].map(([name,k]) =>
+        `<td data-label="${name}"><span class="status ${r[k] ? k : ""}">${r[k]}</span></td>`).join("")}
+    </tr>`).join("")}</tbody></table>` : "没有匹配的批次。请调整筛选条件或返回第一页。";
+  $("jobs").querySelectorAll("button").forEach(b => {
+    const row = rows[b.dataset.job];
+    b.onclick = guard(() => show("desk", row.id, row.focus));
+  });
+}
+$("job-search").onsubmit = guard((event) => {
+  event.preventDefault();
+  return showHistory([null], {state: $("job-filter").value, q: $("job-query").value.trim()});
+});
+$("job-filter").onchange = () => $("job-search").requestSubmit();
+$("job-clear").onclick = guard(() => showHistory([null], {state: "all", q: ""}));
+
+async function show(next, id, focus) {
   const n = ++nonce;
   clearTimeout(timer);
   page = next;
@@ -196,41 +238,7 @@ async function show(next, id) {
   for (const b of document.querySelectorAll("[data-page]"))
     b.classList.toggle("active", b.dataset.page === page);
   if (page === "bench") return benchmark();
-  if (page === "history") {
-    const rows = await api("jobs");
-    $("jobs").innerHTML = rows.length
-      ? "<table><tr><th>批次</th><th>创建时间</th><th>进度</th><th>待复核</th><th>失败</th><th>已退回</th><th>已入库</th></tr>" +
-        rows
-          .map(
-            (r) =>
-              '<tr><td><button class="text" data-job="' +
-              r.id +
-              '"># ' +
-              r.id.slice(0, 8) +
-              " ↗</button></td><td>" +
-              stamp(r.created) +
-              "</td><td>" +
-              (r.total - r.pending) +
-              " / " +
-              r.total +
-              "</td><td>" +
-              r.review +
-              "</td><td>" +
-              r.failed +
-              "</td><td>" +
-              r.rejected +
-              "</td><td>" +
-              r.approved +
-              "</td></tr>",
-          )
-          .join("") +
-        "</table>"
-      : "暂无任务";
-    $("jobs")
-      .querySelectorAll("button")
-      .forEach((b) => (b.onclick = guard(() => show("desk", b.dataset.job))));
-    return;
-  }
+  if (page === "history") return showHistory();
   const target = id || job?.id || (await api("jobs"))[0]?.id;
   if (n !== nonce) return;
   if (!target) {
@@ -241,10 +249,11 @@ async function show(next, id) {
     $("demo").onclick = () => openForm(true, true);
     return;
   }
-  if (job?.id !== target) active = null;
+  if (focus || job?.id !== target) active = focus || null;
   $("workspace").innerHTML =
     '<div class="grid"><aside class="card queue" id="queue"></aside><article class="card" id="source"></article><article class="card" id="review"></article></div>';
   await refresh(target, n, true);
+  if (focus && n === nonce) document.querySelector(".entry.selected")?.scrollIntoView({block:"nearest",inline:"nearest"});
 }
 async function refresh(target, n, force = false) {
   const data = await api("jobs/" + target);
