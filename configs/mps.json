@@ -1,0 +1,1 @@
+{"mode":"lora","device":"mps","rank":8,"alpha":16,"lr":0.00025,"steps":96,"accumulate":1,"seed":42,"eval_every":32,"max_length":640,"targets":["q_proj","v_proj","k_proj","o_proj"]}

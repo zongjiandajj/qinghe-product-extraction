@@ -1,0 +1,1 @@
+{"mode":"qlora","device":"cuda","rank":16,"alpha":32,"lr":0.0002,"steps":144,"accumulate":4,"seed":42,"eval_every":24,"max_length":640,"targets":["q_proj","v_proj","k_proj","o_proj","up_proj","down_proj","gate_proj"]}
