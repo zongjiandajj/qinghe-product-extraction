@@ -190,3 +190,50 @@ def test_invalid_model_payload_does_not_strand_batch(tmp_path, bad):
     store.decide(first["id"], first["version"], "retry", {}, "")
     assert store.process(rules, "rules")
     assert store.get(job)["items"][0]["status"] == "review"
+
+
+def preview(client, row, fields):
+    return client.post(
+        f"/api/items/{row['id']}/preview", json={"version": row["version"], "fields": fields}
+    )
+
+
+def test_preview_is_read_only_and_approval_rechecks(client):
+    job = submit(client, examples[:1])
+    row = wait(client, job)[0]
+    old = client.get(f"/api/items/{row['id']}/events").json()
+    revised = quotes(row)
+    revised.pop("品牌")
+    result = preview(client, row, revised).json()
+    assert result["approvable"] and result["report"]["values"]["容量"] == "480 mL"
+    assert result["changes"] == [{"field": "品牌", "before": "森屿", "after": None}]
+    assert client.get(f"/api/items/{row['id']}/events").json() == old
+    assert client.get(f"/api/jobs/{job}/export").status_code == 409
+    assert client.get(f"/api/jobs/{job}").json()["items"][0] == row
+    assert decision(client, row, fields={**revised, "价格": "999元"}).status_code == 422
+    assert decision(client, row, fields=revised).is_success
+    assert preview(client, row, revised).status_code == 409
+    signed = client.get(f"/api/items/{row['id']}/events").json()[-1]
+    assert signed["detail"]["changes"] == result["changes"]
+    assert client.get(f"/api/jobs/{job}").json()["items"][0]["record"] == result["report"]
+
+
+def test_preview_does_not_clear_conflicts(client):
+    row = wait(client, submit(client, examples[2:]))[0]
+    result = preview(client, row, {**quotes(row), "价格": "99元"}).json()
+    assert not result["approvable"] and "价格" in result["report"]["required_missing"]
+    assert len(result["report"]["conflicts"]["价格"]) == 2
+    assert preview(client, row, {"错字段": "99元"}).status_code == 422
+    assert preview(client, dict(row, id=999), {}).status_code == 404
+
+
+def test_manual_recovery_preview_after_failure(tmp_path):
+    with TestClient(create_app(tmp_path / "test.db", lambda _: "{", "adapter")) as c:
+        row = wait(c, submit(c, examples[:1]))[0]
+        assert row["status"] == "failed"
+        data = json.loads(rules(Item(**examples[0])))
+        result = preview(c, row, data).json()
+        assert result["approvable"] and len(result["changes"]) == len(data)
+        assert all(d["before"] is None for d in result["changes"])
+        assert decision(c, row, "retry").is_success
+        assert preview(c, row, data).status_code == 409

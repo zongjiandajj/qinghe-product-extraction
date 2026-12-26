@@ -649,3 +649,8 @@ th {
   .counts b { font-size: 16px; }
   .field-errors th, .field-errors td { padding: 5px; font-size: 13px; }
 }
+.review-tools { flex-wrap: wrap; margin: -5px 0 14px; }
+.review-tools small { color: var(--mute); }
+.neutral, #preview-result { background: #eff4f8; color: #294960; }
+#preview-result { padding: 12px; margin: 0 0 14px; border-radius: 8px; }
+.draft-badge { margin-left: 5px; color: #246386; font-size: 12px; }

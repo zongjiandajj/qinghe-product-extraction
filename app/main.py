@@ -30,11 +30,14 @@ class Batch(BaseModel):
     items: list[Item] = Field(min_length=1, max_length=50)
 
 
-class Decision(BaseModel):
+class Preview(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version: int = Field(ge=0)
-    action: Literal["approve", "reject", "retry"]
     fields: dict[str, str] = Field(default_factory=dict, max_length=20)
+
+
+class Decision(Preview):
+    action: Literal["approve", "reject", "retry"]
     note: str = Field(default="", max_length=300)
 
 
@@ -151,6 +154,10 @@ def create_app(path=None, predict=None, kind=None):
     @api.get("/api/items/{item}/events")
     def events(item: int):
         return store.history(item)
+
+    @api.post("/api/items/{item}/preview")
+    def preview(item: int, body: Preview):
+        return store.preview(item, **body.model_dump())
 
     @api.post("/api/items/{item}/decision")
     def decide(item: int, body: Decision):

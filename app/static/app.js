@@ -266,6 +266,82 @@ async function refresh(target, n, force = false) {
 function current() {
   return job.items.find((x) => x.id === active);
 }
+// Drafts stay in this tab's memory. Never reuse a draft after a server-side change.
+const drafts = new Map();
+const draftKey = (row) => row.job + ":" + row.id;
+function draftFor(row) {
+  const key = draftKey(row);
+  const draft = drafts.get(key);
+  if (draft && draft.version !== row.version) {
+    drafts.delete(key);
+    toast("记录已更新，已清除该商品的旧草稿");
+    return null;
+  }
+  return draft?.values;
+}
+function edits(form) {
+  return Object.fromEntries([...new FormData(form)].filter(([, v]) => v.trim()));
+}
+function changeSummary(changes) {
+  return changes.map((d) => d.field + "　" + (d.before ?? "未填写") + " → " +
+    (d.after ?? "清空")).join("\n");
+}
+function reviewTools(row, form, original, keys) {
+  const note = $("draft-state");
+  const preview = $("preview-result");
+  const notice = $("review").querySelector(".notice");
+  const initialText = notice.textContent;
+  const initialClass = notice.className;
+  let revision = 0;
+  function update() {
+    revision++;
+    const draft = draftFor(row);
+    note.hidden = !draft;
+    $("discard").hidden = !draft;
+    preview.hidden = true;
+    notice.className = draft ? "notice neutral" : initialClass;
+    notice.textContent = draft ? "已修改字段。点「校验草稿」核对原文与必填项。" : initialText;
+    const label = document.querySelector('.entry[data-id="' + row.id + '"] .draft-badge');
+    if (label) label.hidden = !draft;
+  }
+  form.addEventListener("input", () => {
+    const values = Object.fromEntries(new FormData(form));
+    const changed = keys.some((k) => values[k] !== (original?.evidence[k]?.quote || ""));
+    if (changed) drafts.set(draftKey(row), { version: row.version, values });
+    else drafts.delete(draftKey(row));
+    update();
+  });
+  $("discard").onclick = () => {
+    drafts.delete(draftKey(row));
+    renderList();
+    render();
+  };
+  $("preview-item").onclick = guard(async () => {
+    const start = ++revision;
+    const result = await api("items/" + row.id + "/preview", {
+      version: row.version,
+      fields: edits(form),
+    });
+    if (!form.isConnected || start !== revision) return;
+    const checked = result.report;
+    const problems = [...checked.issues];
+    if (checked.required_missing.length)
+      problems.push("缺少必填项 · " + checked.required_missing.join("、"));
+    notice.className = "notice " + (result.approvable ? "ok" : "warn");
+    notice.textContent = result.approvable ? "校验通过，请核对后确认入库。" : problems.join(" · ");
+    preview.textContent = (changeSummary(result.changes) || "未修改抽取结果") +
+      "\n校验保留　" + (Object.entries(checked.values).map(([k,v]) => k + " " + v).join("、") || "无");
+    preview.hidden = false;
+  });
+  update();
+}
+window.addEventListener("beforeunload", (e) => {
+  if (drafts.size) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
+
 function renderList() {
   const scroll = $("list")?.scrollTop || 0,
     left = $("list")?.scrollLeft || 0;
@@ -299,6 +375,7 @@ function renderList() {
           r.category +
           "</i>" +
           status(r.status) +
+          '<span class="draft-badge" ' + (draftFor(r) ? "" : "hidden") + '>草稿</span>' +
           "</span></button>"
         );
       })
@@ -381,7 +458,8 @@ function render() {
               interrupted: "中断",
             }[a.kind] +
             " " +
-            (a.detail.note || a.detail.error || ""),
+            (a.detail.note || a.detail.error || "") +
+            (a.detail.changes?.length ? "\n" + changeSummary(a.detail.changes) : ""),
         )
         .join("\n");
   });
@@ -398,10 +476,12 @@ function render() {
     issues.push("缺少必填项 · " + report.required_missing.join("、"));
   if (r.error) issues.push(r.error + "。可从原文手动录入。");
   const keys = Object.keys(cfg.schemas[r.category].properties);
+  const draft = draftFor(r);
   const fields = keys
     .map((k) => {
-      const v = report?.evidence[k]?.quote || "",
-        standard = report?.values[k],
+      const raw = report?.evidence[k]?.quote || "",
+        v = draft?.[k] ?? raw,
+        standard = v === raw ? report?.values[k] : null,
         must = required.includes(k);
       return (
         "<label>" +
@@ -436,7 +516,12 @@ function render() {
       : "✓　必填项齐全，已匹配 " +
         Object.keys(report.values).length +
         " 个字段") +
-    '</div><form id="check"><div class="fields">' +
+    "</div>" +
+    (editable ? '<div class="row review-tools"><button id="preview-item">校验草稿</button>' +
+      '<button id="discard" class="text" hidden>恢复抽取值</button>' +
+      '<small id="draft-state" hidden>仅此页面暂存，刷新后丢失</small></div>' +
+      '<pre id="preview-result" aria-live="polite" hidden></pre>' : "") +
+    '<form id="check"><div class="fields">' +
     fields +
     "</div>" +
     (editable
@@ -459,19 +544,32 @@ function render() {
       );
     };
   }
+  if (editable) reviewTools(r, form, report, keys);
   const decide = async (action, note = "") => {
-    const fields =
-      action === "approve"
-        ? Object.fromEntries(
-            [...new FormData(form)].filter(([, v]) => v.trim()),
-          )
-        : {};
-    const data = await api("items/" + r.id + "/decision", {
-      action,
-      fields,
-      version: r.version,
-      note,
-    });
+    if (form.dataset.busy) return;
+    const fields = action === "approve" ? edits(form) : {};
+    const visit = nonce;
+    form.dataset.busy = "1";
+    const controls = form.closest("#review").querySelectorAll("input,button");
+    for (const el of controls) el.disabled = true;
+    let data;
+    try {
+      data = await api("items/" + r.id + "/decision", {
+        action,
+        fields,
+        version: r.version,
+        note,
+      });
+    } finally {
+      delete form.dataset.busy;
+      for (const el of controls) el.disabled = false;
+    }
+    drafts.delete(draftKey(r));
+    if (visit !== nonce) return;
+    if (active !== r.id) {
+      await refresh(data.id, visit);
+      return;
+    }
     toast(
       {
         approve: "已入库，可导出本批结果",

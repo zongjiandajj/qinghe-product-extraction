@@ -61,6 +61,26 @@ def storable_output(value):
         return False
 
 
+def review_report(row, fields):
+    """Rebuild from immutable input, never from the previous preview."""
+    if row["status"] not in ("review", "failed"):
+        raise Conflict("当前状态不能复核")
+    item = Item(category=row["category"], text=row["text"])
+    report = inspect(item, dump(fields))
+    previous = json.loads(row["report"] or "null") or {}
+    original = {k: span["quote"] for k, span in previous.get("evidence", {}).items()}
+    changes = [
+        dict(field=k, before=original.get(k), after=fields.get(k))
+        for k in sorted(original.keys() | fields.keys())
+        if original.get(k) != fields.get(k)
+    ]
+    return dict(
+        report=report,
+        changes=changes,
+        approvable=not (report["issues"] or report["required_missing"]),
+    )
+
+
 class Store:
     def __init__(self, path):
         self.path = Path(path)
@@ -197,11 +217,19 @@ class Store:
                 for r in db.execute("SELECT * FROM events WHERE item=? ORDER BY id", (item,))
             ]
 
+    def preview(self, item, version, fields):
+        with self.connect() as db:
+            row = require(db.execute("SELECT * FROM items WHERE id=?", (item,)).fetchone())
+            if row["version"] != version:
+                raise Conflict("记录已更新，请刷新")
+        return review_report(row, fields)
+
     def decide(self, item, version, action, fields, note):
         with self.connect(True) as db:
             row = require(db.execute("SELECT * FROM items WHERE id=?", (item,)).fetchone())
             if row["version"] != version:
                 raise Conflict("记录已更新，请刷新")
+            detail = dict(fields=fields, note=note)
             if action == "retry":
                 if row["status"] != "failed" or row["attempts"] >= 3:
                     raise Conflict("仅失败项可重试，最多执行三次")
@@ -220,10 +248,10 @@ class Store:
                 if row["status"] not in ("review", "failed"):
                     raise Conflict("当前状态不能复核")
                 if action == "approve":
-                    checked = inspect(
-                        Item(category=row["category"], text=row["text"]), dump(fields)
-                    )
-                    if checked["issues"] or checked["required_missing"]:
+                    result = review_report(row, fields)
+                    checked = result["report"]
+                    detail["changes"] = result["changes"]
+                    if not result["approvable"]:
                         raise ValueError(
                             "请核对原文和必填项 · "
                             + "、".join(checked["issues"] + checked["required_missing"])
@@ -238,5 +266,5 @@ class Store:
                     "UPDATE items SET status=?,version=version+1 WHERE id=?",
                     ("approved" if action == "approve" else "rejected", item),
                 )
-            event(db, item, action, dict(fields=fields, note=note))
+            event(db, item, action, detail)
             return row["job"]
