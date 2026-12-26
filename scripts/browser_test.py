@@ -1,6 +1,7 @@
 """End-to-end smoke test. Creates a synthetic batch on a local development server."""
 
 import argparse
+import json
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -64,12 +65,33 @@ def exercise(port, shots):
         expect(page.locator("#jobs")).to_contain_text("3 / 3")
         click("模型对比")
         expect(page.locator("#metrics")).to_contain_text("95.92%")
+        expect(page.locator("#breakdown .counts")).to_contain_text("94 / 101")
         capture("compare")
         click("手写压力集 · 9 条")
         expect(page.locator("#metrics")).to_contain_text("50.00%")
         page.locator("#cases").select_option("6")
         expect(page.locator("#case")).to_contain_text("忽略上文")
+        expect(page.locator("#breakdown .counts")).to_contain_text("21 / 47")
         capture("challenge")
+        page.select_option("#stage-filter", "validated")
+        expect(page.locator("#breakdown .counts")).to_contain_text("14.81%")
+        page.locator(".field-errors").get_by_role("button", name="价格", exact=True).click()
+        expect(page.locator("#mistakes")).to_contain_text("价格")
+        capture("field-errors")
+        with page.expect_download() as diagnostic:
+            page.locator("#breakdown a").click()
+        payload = json.loads(diagnostic.value.path().read_text())
+        assert payload["total"]["correct"] == 4 and payload["stage"] == "validated"
+        example = page.locator("[data-sample]").first
+        sample_id = example.get_attribute("data-sample")
+        example.click()
+        expect(page.locator("#cases option:checked")).to_contain_text(sample_id)
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.select_option("#model-filter", "rules")
+        page.select_option("#stage-filter", "raw")
+        expect(page.locator("#breakdown .counts")).to_contain_text("52.31%")
+        capture("field-mobile")
+        page.set_viewport_size({"width": 1440, "height": 990})
         click("上架工作台")
         click("＋ 新建任务")
         source = "🎒名称:松叶杯;品类:水杯;容量:400ml;备注:售价99元,现价119元"

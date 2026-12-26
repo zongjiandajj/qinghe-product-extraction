@@ -498,6 +498,79 @@ function render() {
       $("input").value = r.text;
     };
 }
+const outcomes = { wrong: "错值", missing: "漏填", extra: "多填", correct: "命中" };
+function diagnostics(selected, rows, draw) {
+  const root = $("diagnostics");
+  let sequence = 0;
+  const rate = ({ correct, gold, predicted }) =>
+    gold + predicted ? (200 * correct / (gold + predicted)).toFixed(2) + "%" : "—";
+  root.innerHTML = `<div class="row spread">
+    <h2>字段误差分析</h2>
+    <div class="row filters">
+      <select id="model-filter" aria-label="推理方式">
+        ${["adapter", "base", "rules"].map(k => `<option value="${k}">${names[k]}</option>`).join("")}
+      </select>
+      <select id="stage-filter" aria-label="校验阶段">
+        <option value="raw">校验前</option><option value="validated">当前规则校验后</option>
+      </select>
+    </div></div>
+    <p class="muted">回放归档输出，按原文逐字计分。错值同时影响精确率和召回率。点击字段可查看出错样本。</p>
+    <div id="breakdown" aria-live="polite"></div>`;
+  const target = $("breakdown");
+  const model = $("model-filter"), stage = $("stage-filter");
+  const update = guard(async () => {
+    const request = ++sequence;
+    target.textContent = "正在核对归档…";
+    const url = `diagnostics?split=${selected}&model=${model.value}&stage=${stage.value}`;
+    const data = await api(url);
+    if (request !== sequence || !root.isConnected || selected !== split) return;
+    const count = data.total;
+    const errors = (f) => f.wrong + f.missing + f.extra;
+    const fields = data.fields.sort((a, b) => errors(b) - errors(a));
+    target.innerHTML = `<div class="counts">
+      ${[["微平均 F1", rate(count)], ["命中 / 标注", count.correct + " / " + count.gold],
+        ["预测", count.predicted], ["错值", count.wrong], ["漏填", count.missing],
+        ["多填", count.extra]].map(([k,v]) => `<div>${k}<b>${v}</b></div>`).join("")}
+      </div>
+      <div class="diagnosis-grid"><div class="field-errors scroll">
+      <table><thead><tr><th>字段</th><th>错值</th><th>漏填</th><th>多填</th><th>F1</th></tr></thead>
+      <tbody>${fields.map((f,i) => `<tr><td><button class="text" data-field="${i}">${esc(f.field)}</button></td>
+        <td>${f.wrong}</td><td>${f.missing}</td><td>${f.extra}</td><td>${rate(f)}</td></tr>`).join("")}</tbody>
+      </table></div><div id="mistakes"></div></div>
+      <a class="text" href="/api/${url}" download="errors-${selected}-${model.value}-${stage.value}.json">下载本次分析 JSON ↓</a>`;
+    const list = target.querySelector("#mistakes");
+    const buttons = target.querySelectorAll("[data-field]");
+    const display = (v) => esc(typeof v === "string" ? v : JSON.stringify(v));
+    function choose(index) {
+      const field = fields[index];
+      for (const b of buttons) b.setAttribute("aria-pressed", String(+b.dataset.field === index));
+      list.innerHTML = `<b>${esc(field.field)} · ${errors(field)} 条误差</b>` +
+        (data.samples.map((sample) => {
+          const d = sample.details.find(d => d.field === field.field);
+          if (!d || d.result === "correct") return "";
+          return `<article><button class="text" data-sample="${esc(sample.id)}">${esc(sample.id)} ↗</button>
+            <span>${outcomes[d.result]}</span><div>标注　${d.result === "extra" ? "无" : display(d.expected)}</div>
+            <div>预测　${d.result === "missing" ? "未提取" : display(d.actual)}</div>
+            <small>${esc(sample.issues.join(" · "))}</small></article>`;
+        }).join("") || "<p>当前阶段该字段没有误差。</p>");
+    }
+    for (const button of buttons) button.onclick = () => choose(+button.dataset.field);
+    list.onclick = (e) => {
+      const id = e.target.dataset.sample;
+      if (!id) return;
+      const i = rows.findIndex(r => r.id === id);
+      if (i < 0) return;
+      $("cases").value = i;
+      draw();
+      $("cases").focus({ preventScroll: true });
+      $("cases").scrollIntoView({ block: "start" });
+    };
+    if (fields.length) choose(0);
+  });
+  model.onchange = stage.onchange = update;
+  return update();
+}
+
 let split = "test";
 for (const id of ["test", "challenge"])
   $(id).onclick = guard(async () => {
@@ -505,10 +578,10 @@ for (const id of ["test", "challenge"])
     await benchmark();
   });
 async function benchmark() {
-  const selected = split;
+  const selected = split, visit = nonce;
   const data = await api("benchmarks?split=" + selected),
     rows = data.adapter.rows;
-  if (split !== selected) return;
+  if (split !== selected || visit !== nonce) return;
   for (const id of ["test", "challenge"])
     $(id).classList.toggle("active", selected === id);
   const pct = (x) => (x * 100).toFixed(2) + "%";
@@ -536,7 +609,7 @@ async function benchmark() {
         );
       })
       .join("") +
-    '</table></div><select aria-label="选择测试样本" id="cases">' +
+    '</table></div><section class="card" id="diagnostics"></section><select aria-label="选择测试样本" id="cases">' +
     rows
       .map(
         (r, i) =>
@@ -552,13 +625,15 @@ async function benchmark() {
     '</select><div id="case"></div>';
   function draw() {
     const i = $("cases").value;
+    const prediction = (model) => data[model].rows.find(r => r.id === rows[i].id)?.raw ?? "缺少记录";
     $("case").innerHTML =
       '<div class="card"><h3>测试原文</h3><pre>' +
       esc(rows[i].text) +
       '</pre></div><div class="compare">' +
       [
         ["人工设定的合成标签", JSON.stringify(rows[i].gold)],
-        ["Qwen2.5 基座", data.base.rows[i].raw],
+        ["标签规则", prediction("rules")],
+        ["Qwen2.5 基座", prediction("base")],
         ["MPS LoRA", rows[i].raw],
       ]
         .map(([title, s]) => {
@@ -578,6 +653,7 @@ async function benchmark() {
   }
   $("cases").onchange = draw;
   draw();
+  await diagnostics(selected, rows, draw);
 }
 document
   .querySelectorAll("[data-page]")

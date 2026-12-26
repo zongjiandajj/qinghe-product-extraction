@@ -19,6 +19,10 @@ Python 3.11 · FastAPI · Pydantic · SQLite WAL · 原生 JavaScript · Qwen2.5
 
 压力集包含运费、定金、否定属性、冲突售价和干扰指令。两组都很小，不能据此估算真实业务准确率或节约工时。CUDA 4 位 QLoRA 已提供实现与配置，本次未在 GPU 上跑该方案。查看[逐条原始预测](docs/results/)和[训练记录](docs/results/history.jsonl)。
 
+## 看懂分数为什么变化
+
+进入「模型对比」选择手写压力集，在「字段误差分析」切换 LoRA 的校验阶段。校验前命中 21 / 47 个标注字段，校验后命中 4 / 47。点「价格」再点 C01，查看无法解析的原始输出如何造成漏填。分析支持下载 JSON，复用存档即可运行。[查看实测截图](docs/screens/field-errors.png) · [逐字段计分方法](docs/api.md#字段误差分析)
+
 ## Docker 三分钟体验
 
 在安装了 Docker Compose 的机器上运行。首次构建需要联网。此入口固定使用标签规则，免密钥、免权重，模型对比页读取本机实验留档。

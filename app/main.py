@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.diagnostics import replay
 from app.domain import COMMON, EXTRA, REQUIRED, Item, schema
 from app.inference import REPO, engine
 from app.store import Conflict, Missing, Store
@@ -109,6 +110,17 @@ def create_app(path=None, predict=None, kind=None):
             k: json.loads((ROOT / "docs/results" / f"{prefix}{k}.json").read_text())
             for k in ("rules", "base", "adapter")
         }
+
+    @api.get("/api/diagnostics")
+    def diagnostics(
+        split: Literal["test", "challenge"] = "test",
+        model: Literal["rules", "base", "adapter"] = "adapter",
+        stage: Literal["raw", "validated"] = "raw",
+    ):
+        prefix = "challenge-" if split == "challenge" else ""
+        archive = ROOT / "docs/results" / f"{prefix}{model}.json"
+        rows = json.loads(archive.read_text())["rows"]
+        return dict(split=split, model=model, **replay(rows, stage))
 
     @api.get("/api/config")
     def config():

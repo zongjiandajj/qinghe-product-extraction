@@ -73,3 +73,13 @@ PY
 ## 单条推理异常
 
 模型适配器应返回 UTF-8 编码后不超过 64 KiB 的字符串。遇到非文本、无法编码或超长输出，工作线程把该项标为 failed，保留明确的错误说明，原始输出 raw 置空。下一件商品继续处理。可正常存储但 JSON 格式错误的文本仍保留供复核。使用同一条记录的最新 version 重试，次数上限不变。
+
+## 字段误差分析
+
+`GET /api/diagnostics?split=challenge&model=adapter&stage=validated` 只读取仓库内的合成实验记录。参数分别支持 test / challenge、rules / base / adapter、raw / validated。缺省参数为 test、adapter、raw。接口不读取线上商品，不创建任务，也无需下载模型。
+
+返回 `total`、逐字段 `fields` 与按原实验顺序排列的 `samples`。每条样本的 details 列出字段、标注、预测和唯一分类。命中 correct、错值 wrong、漏填 missing 和多填 extra 互斥。issues 记录无法解析或未通过校验的原因。缺少字段和明确输出 null 通过 result 区分。
+
+- 标注数 = 命中 + 错值 + 漏填。预测数 = 命中 + 错值 + 多填。
+- 微平均 F1 = 2 × 命中 ÷ (标注数 + 预测数)。分母为零时返回 null。
+- raw 使用存档原始输出。validated 使用当前代码回放校验，只计保留的原文摘录。规则变化可能影响校验后结果。无效 JSON 按零预测计算，样本仍在分母内。
