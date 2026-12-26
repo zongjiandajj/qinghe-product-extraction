@@ -1,0 +1,91 @@
+# 青禾 · 基于大模型微调的商品上架信息抽取平台　v1.0
+
+**供应商同时写了 99 元和 119 元，该用哪个价格上架？** 青禾保留两处原文，阻止这件商品入库。运营可以继续处理同批其他商品，等供应商澄清后再提交新资料。
+
+Python 3.11 · FastAPI · Pydantic · SQLite WAL · 原生 JavaScript · Qwen2.5-0.5B-Instruct · PEFT
+
+[运行与部署](docs/run.md) · [架构与调用链](docs/architecture.md) · [API](docs/api.md) · [微调复现](docs/training.md) · [评测与失败样本](docs/report.md) · [手机界面](docs/screens/mobile.png)
+
+![本地 LoRA 工作台，在原文中定位保温杯的容量和售价，右侧核对标准化值](docs/screens/desk.png)
+
+## 先看模型实际表现
+
+在 Apple M1 Pro 16 GB 上完成 96 步 LoRA，训练 1,081,344 个参数。模型更擅长按约定格式输出，遇到自由文案仍会错配字段。下表为**业务校验前**的逐字段严格匹配 F1。
+
+| 虚构资料 | 标签规则 | Qwen 原始基座 | Qwen + LoRA |
+|---|---:|---:|---:|
+| 模板留出集，12 条，101 个字段 | 0.6711 | 0.6105 | **0.9592** |
+| 手写压力集，9 条，47 个字段 | **0.5231** | 0.3492 | 0.5000 |
+
+压力集包含运费、定金、否定属性、冲突售价和干扰指令。两组都很小，不能据此估算真实业务准确率或节约工时。CUDA 4 位 QLoRA 已提供实现与配置，本次未在 GPU 上跑该方案。查看[逐条原始预测](docs/results/)和[训练记录](docs/results/history.jsonl)。
+
+## Docker 三分钟体验
+
+在安装了 Docker Compose 的机器上运行。首次构建需要联网。此入口固定使用标签规则，免密钥、免权重，模型对比页读取本机实验留档。
+
+```sh
+git clone https://github.com/zongjiandajj/qinghe-product-extraction.git
+cd qinghe-product-extraction
+docker compose up --build --wait
+```
+
+打开[上架工作台](http://127.0.0.1:18765/)。
+
+1. 选择「新建任务 → 批量导入 → 加载 3 条示例 → 开始抽取」。也可上传 [JSON 样例](examples/products.json) 或逐行 JSONL。
+2. 选保温杯，点容量字段定位原文。试着把品牌改成原文没有的值，确认拦截。恢复“森屿”，核对“单手开盖”，入库后下载 CSV，看到 `480 mL` 和 `129.00`。
+3. 衬衫只有原价，退回并填写“缺少售价”。充电器有两种价格，核对冲突与原始输出。导出只含已通过的商品。
+4. 在「模型对比」切到手写压力集，查看 C07 怎样把指令误当品牌。通过「任务记录」返回批次。
+
+停止时运行 `docker compose down`，数据保存在独立卷。服务面向可信单机，未配置账号系统，请勿直接暴露到公网。
+
+## 在 Mac 上运行真实模型
+
+在仓库根目录执行，首次需下载约 1 GB 基座和额外依赖。已安装 Python 3.11 且 MPS 可用时可直接执行下列命令。若已训练可跳过训练步骤。
+
+```sh
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-ml.txt
+python -m scripts.download
+python -m scripts.train --config configs/mps.json --base models/base --output runs/mps
+ENGINE=adapter DEVICE=mps BASE_MODEL=models/base ADAPTER=runs/mps/best ./scripts/start.sh
+```
+
+打开[本机工作台](http://127.0.0.1:18764/)，右上角应显示 **Qwen2.5 + LoRA**。只运行基座可省略训练并使用 `ENGINE=base DEVICE=mps BASE_MODEL=models/base ./scripts/start.sh`。实际权重和数据库均留在本机。其他系统和 GPU 训练见[环境说明](docs/training.md)。
+
+## 一件商品的去向
+
+```mermaid
+flowchart LR
+    A[输入文本与上架类目] --> B[预处理]
+    B --> C[模型或标签规则]
+    C --> D{JSON Schema}
+    D -->|通过| E[原文定位与标准化]
+    D -->|失败| F[保留原输出]
+    F -->|重试| C
+    F -->|手工摘录| G[人工复核]
+    E --> G
+    G -->|退回| H[记录原因]
+    G -->|提交字段| I{再次验证原文与必填项}
+    I -->|异常| G
+    I -->|合格| J[商品库]
+    J --> K[CSV / JSON]
+```
+
+- `app/domain.py` 定义杯壶、服饰、数码的字段契约，处理货币、容量、功率、缺失项和原文证据。
+- `app/main.py` 与 `app/store.py` 负责 HTTP 接口、持久任务、并发复核和审核记录。单批上限 50 条，单模型串行执行。
+- `app/inference.py` 与 `scripts/` 共享训练和推理模板。`configs/` 保存两套训练参数，`data/` 收录虚构样本。
+- `app/static/` 提供[复核台](docs/screens/conflict.png)与[对照实验](docs/screens/compare.png)。`tests/` 重算归档预测、验证并发和异常分支。
+
+## 回归测试
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+ruff check app scripts tests
+node --check app/static/app.js
+```
+
+[GitHub Actions](https://github.com/zongjiandajj/qinghe-product-extraction/actions) 执行离线回归和容器健康检查，不下载模型。[验收记录与边界](docs/report.md)说明哪些结果来自真实模型。
+
+青禾系列 · [客服智能陪练](https://github.com/zongjiandajj/qinghe-coach) · [知识库与政策问答](https://github.com/zongjiandajj/qinghe-policy-rag) · **商品上架信息抽取**

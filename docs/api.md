@@ -1,0 +1,63 @@
+# HTTP 接口
+
+[本机 Swagger UI](http://127.0.0.1:18764/docs) · [Docker OpenAPI](http://127.0.0.1:18765/openapi.json)
+
+所有写请求使用 application/json。单条放入长度为 1 的列表。输入类目用于选择字段规范，具体“品类”仍需从资料摘录。
+
+| 方法与路径 | 语义 |
+|---|---|
+| GET /health | 服务线程状态、引擎 |
+| GET /api/config | 类目 JSON Schema、必填字段、演示样本 |
+| POST /api/jobs | 1–50 条，每条 1–2400 字。可选 Idempotency-Key 最多 128 字符。202 返回 id |
+| GET /api/jobs | 最近 100 批及 pending、review、failed、approved、rejected |
+| GET /api/jobs/{job} | total、finished 和逐项结果。finished 包含失败及待复核 |
+| GET /api/items/{item}/events | 按写入顺序返回历史，含输出、耗时及复核说明 |
+| POST /api/items/{item}/decision | version 与 action 必传，approve 提交 fields，reject 指定 note，retry 仅用于 failed |
+| GET /api/jobs/{job}/export?format=csv | 仅批准项，format 可改为 json，默认 json |
+| GET /api/benchmarks?split=challenge | 压力集归档，默认 test，未触发在线推理 |
+
+## 可直接运行的一次请求
+
+先启动本地或容器服务。示例使用标准库，依赖本机 Python 3.11。固定键重放时，若已审核会直接读取结果。
+
+```sh
+python - <<'PY'
+import json, time, urllib.request
+root = "http://127.0.0.1:18765/api/"
+def call(path, body=None):
+    headers = {"Content-Type": "application/json"}
+    if path == "jobs":
+        headers["Idempotency-Key"] = "example-cup-001"
+    req = urllib.request.Request(root + path, None if body is None else json.dumps(body).encode(), headers)
+    with urllib.request.urlopen(req, timeout=30) as response:
+        return json.load(response)
+item = json.load(open("examples/products.json"))[0]
+batch = call("jobs", {"items": [item]})
+path = "jobs/" + batch["id"]
+for _ in range(120):
+    row = call(path)["items"][0]
+    if row["status"] not in ("queued", "running"):
+        break
+    time.sleep(0.5)
+print(row["status"], row["report"])
+if row["status"] == "review":
+    # 此处只演示人工核对过的固定样本
+    fields = {"商品名称":"山岚轻量保温杯","品类":"保温杯","容量":"0.48L","价格":"129元",
+              "品牌":"森屿","型号":"SL-480","材质":"316不锈钢","颜色":"苔绿",
+              "保温时长":"8小时","包装":"牛皮纸盒","商品卖点":"单手开盖"}
+    call(f"items/{row['id']}/decision", {"version":row["version"],"action":"approve","fields":fields})
+print(call(path + "/export"))
+PY
+```
+
+`fields` 是本次批准的完整摘录，不是局部补丁。每个值都是原文字符串。读取 `report.evidence` 的 quote 用于表单，`report.values` 是标准化预览。`report.missing` 含全部未提取字段，`required_missing` 是其中的必填项。`record` 仅在成功入库后出现。定位偏移以 source 的 Unicode 码点计数，从零开始，end 不包含在内。
+
+| 类目 | 额外字段 | 必填 |
+|---|---|---|
+| 杯壶 | 容量、保温时长 | 商品名称、品类、价格、容量 |
+| 服饰 | 尺码、版型 | 商品名称、品类、价格、尺码 |
+| 数码 | 功率、接口 | 商品名称、品类、价格、功率 |
+
+通用字段还包括品牌、规格、型号、材质、颜色、尺寸、商品卖点、包装。缺失省略。一个字段对应一个连续片段。示例必填规则针对当前三组业务样本，拓展至被动配件等商品前需调整功率规则。
+
+404 表示记录不存在。409 包括队列已满、幂等键冲突、版本过期、无可导出记录和不允许的状态转换。422 表示输入或复核校验失败。重试总次数包含首次，最多执行三次。提交失败后请先刷新状态，避免盲目重放审核。
