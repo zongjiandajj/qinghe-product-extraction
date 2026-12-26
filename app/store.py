@@ -51,6 +51,16 @@ def event(db, item, kind, detail):
     )
 
 
+def storable_output(value):
+    """Bound raw output before parsing it or copying it into two SQLite rows."""
+    if not isinstance(value, str) or len(value) > 65536:
+        return False
+    try:
+        return len(value.encode("utf-8")) <= 65536
+    except UnicodeEncodeError:
+        return False
+
+
 class Store:
     def __init__(self, path):
         self.path = Path(path)
@@ -124,11 +134,14 @@ class Store:
         raw = report = error = None
         item = Item(category=row["category"], text=row["text"])
         try:
-            raw = predict(item)
+            output = predict(item)
         except Exception:
             error = "模型推理失败，请检查设备和权重后重试"
         else:
             try:
+                if not storable_output(output):
+                    raise ValueError("模型输出须为不超过 64 KiB 的 UTF-8 文本，请核对原文或重试")
+                raw = output
                 report = inspect(item, raw)
             except ValueError as exc:
                 error = str(exc)

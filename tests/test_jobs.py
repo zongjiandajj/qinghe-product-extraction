@@ -173,3 +173,20 @@ def test_narrative_conflict_blocks_manual_approval(client):
         assert response.status_code == 422 and "多个候选值" in response.text
     assert client.get("/api/jobs/" + job + "/export").status_code == 409
     assert decision(client, row, "reject", note="请供应商核对两处售价").is_success
+
+
+@pytest.mark.parametrize("bad", [None, {"价格": "9元"}, b"{}", "\ud800", "x" * 65537])
+def test_invalid_model_payload_does_not_strand_batch(tmp_path, bad):
+    store = Store(tmp_path / "queue.db")
+    store.start()
+    job = store.submit([Item(**examples[0])] * 2, "isolation")
+    assert store.process(lambda _: bad, "adapter")
+    assert store.process(rules, "rules")
+    first, second = store.get(job)["items"]
+    assert first["status"] == "failed" and first["raw"] is None
+    assert first["error"] and first["report"]["required_missing"]
+    assert store.history(first["id"])[0]["detail"]["raw"] is None
+    assert second["status"] == "review" and second["report"]["values"]["价格"] == "129.00"
+    store.decide(first["id"], first["version"], "retry", {}, "")
+    assert store.process(rules, "rules")
+    assert store.get(job)["items"][0]["status"] == "review"
