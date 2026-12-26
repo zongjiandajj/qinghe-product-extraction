@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <link rel="icon" href="data:," />
+  <title>青禾 · 商品上架工作台</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <header>
+    <div class="wrap">
+      <strong
+        ><svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+          <rect width="36" height="36" rx="11" fill="#ceee91" />
+          <path
+            d="M10 26Q10 10 27 9Q26 25 10 26M8 28L21 15M10 18Q6 16 7 9Q12 10 14 13"
+            stroke="#153d34"
+            stroke-width="2"
+            stroke-linejoin="round"
+          /></svg
+        >青禾</strong
+      >
+      <nav>
+        <button data-page="desk">上架工作台</button
+        ><button data-page="history">任务记录</button
+        ><button data-page="bench">模型对比</button>
+      </nav>
+      <span id="engine"></span><a href="/docs" target="_blank">API ↗</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="desk">
+      <div class="heading">
+        <div>
+          <h1>商品信息复核</h1>
+          <p id="subtitle">导入供应商资料，核对字段后入库</p>
+        </div>
+        <div class="row">
+          <button id="export" disabled>导出本批 ↓</button
+          ><button class="primary" id="new">＋ 新建任务</button>
+        </div>
+      </div>
+      <div id="workspace"></div>
+    </section>
+    <section id="history" hidden>
+      <h1>任务记录</h1>
+      <p>最近 100 批 · 点击批次继续复核</p>
+      <div class="card scroll" id="jobs"></div>
+    </section>
+    <section id="bench" hidden>
+      <h1>模型对比</h1>
+      <p>
+        固定实验记录 · 12 条合成留出样本 · 101 个字段 · M1 Pro / MPS · 校验前
+      </p>
+      <div id="metrics"></div>
+    </section>
+  </main>
+  <dialog id="create">
+    <form id="import">
+      <div class="row spread">
+        <h2>新建抽取任务</h2>
+        <button type="button" aria-label="关闭" data-close>×</button>
+      </div>
+      <div class="row switch">
+        <button type="button" id="single">单条输入</button
+        ><button type="button" id="many">批量导入</button>
+      </div>
+      <div id="one">
+        <label>上架类目<select id="category"></select></label>
+        <div class="row spread">
+          供应商资料<button type="button" class="text" id="sample">
+            填入示例
+          </button>
+        </div>
+      </div>
+      <div id="batch" hidden>
+        <input id="file" type="file" accept=".json,.jsonl" />
+        <p>JSON 数组或 JSONL，每条含 category、text，最多 50 条。</p>
+        <button type="button" class="text" id="samples">加载 3 条示例</button>
+      </div>
+      <textarea
+        id="input"
+        aria-label="商品资料"
+        maxlength="2400"
+        required
+      ></textarea>
+      <p id="help"></p>
+      <button class="primary" id="submit">开始抽取 →</button>
+    </form>
+  </dialog>
+  <dialog id="download">
+    <div class="row spread">
+      <h2>导出已入库商品</h2>
+      <button data-close>×</button>
+    </div>
+    <p>仅包含本批已通过复核的标准化字段，价格单位为人民币元。</p>
+    <div id="links" class="row"></div>
+  </dialog>
+  <div role="status" id="toast" hidden></div>
+  <script src="/static/app.js"></script>
+</html>

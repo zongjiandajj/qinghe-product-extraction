@@ -1,0 +1,572 @@
+const $ = (id) => document.getElementById(id);
+const esc = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const states = {
+  queued: "排队中",
+  running: "抽取中",
+  review: "待复核",
+  failed: "失败",
+  approved: "已入库",
+  rejected: "已退回",
+};
+const names = {
+  rules: "标签规则",
+  base: "Qwen2.5 基座",
+  adapter: "Qwen2.5 + LoRA",
+};
+let cfg,
+  job,
+  active,
+  timer,
+  page,
+  toastTimer,
+  batch = false,
+  token,
+  nonce = 0;
+async function api(path, data, key) {
+  const r = await fetch(
+    "/api/" + path,
+    data
+      ? {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(key ? { "Idempotency-Key": key } : {}),
+          },
+          body: JSON.stringify(data),
+        }
+      : {},
+  );
+  const body = await r.json();
+  if (!r.ok)
+    throw Error(
+      typeof body.detail === "string"
+        ? body.detail
+        : "请检查类目、文本长度和导入格式",
+    );
+  return body;
+}
+function toast(msg) {
+  const el = $("toast");
+  ($("create").open ? $("import") : document.body).append(el);
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), 4200);
+}
+const guard =
+  (fn) =>
+  async (...args) => {
+    try {
+      await fn(...args);
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+const status = (s) => '<span class="status ' + s + '">' + states[s] + "</span>";
+const stamp = (sec) =>
+  new Date(sec * 1000).toLocaleString("zh-CN", { hour12: false });
+function icon(cat) {
+  const [bg, color, d] = {
+    杯壶: [
+      "#dcefe5",
+      "#36745d",
+      '<rect x="13" y="9" width="20" height="34" rx="5"/><rect x="12" y="4" width="22" height="9" rx="3"/><path d="M17 18v18M18 8h10" stroke="#fff" opacity=".65"/>',
+    ],
+    服饰: [
+      "#f7ebdd",
+      "#b97b48",
+      '<path d="M16 7 4 13l4 12 6-3v19h20V22l6 3 4-12L32 7q-8 10-16 0Z"/><path d="m16 7 3 10 5-4 5 4 3-10M24 13v27" fill="none" stroke="#fff"/>',
+    ],
+    数码: [
+      "#e7ecfa",
+      "#637ab5",
+      '<path d="M15 17V6m10 11V6" stroke-width="4"/><rect x="7" y="16" width="29" height="26" rx="6"/><path d="M15 30h14m-14 5h8" stroke="#fff" stroke-width="3"/>',
+    ],
+  }[cat];
+  return (
+    '<span class="icon" style="background:' +
+    bg +
+    '"><svg viewBox="0 0 48 48" fill="' +
+    color +
+    '" stroke="' +
+    color +
+    '" stroke-width="1.5">' +
+    d +
+    "</svg></span>"
+  );
+}
+function mode(m) {
+  batch = m;
+  $("batch").hidden = !m;
+  $("one").hidden = m;
+  $("many").classList.toggle("active", m);
+  $("single").classList.toggle("active", !m);
+  $("input").maxLength = m ? 500000 : 2400;
+  $("input").value = "";
+  $("file").value = "";
+  $("input").placeholder = m
+    ? '[{"category":"杯壶","text":"商品名称：…"}]'
+    : "粘贴商品描述、规格参数与售价…";
+  $("help").textContent = m
+    ? "每条资料最多 2400 字。"
+    : "每次一件商品，最多 2400 字。支持分号或换行分隔。";
+}
+function openForm(m = false, sample = false) {
+  mode(m);
+  if (sample) $("samples").click();
+  $("create").showModal();
+}
+$("new").onclick = () => openForm();
+$("single").onclick = () => mode(false);
+$("many").onclick = () => mode(true);
+$("sample").onclick = () => {
+  $("input").value = cfg.examples.find(
+    (x) => x.category === $("category").value,
+  ).text;
+};
+$("samples").onclick = () => {
+  $("input").value = JSON.stringify(cfg.examples, null, 2);
+};
+$("file").onchange = guard(async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  if (f.size > 600000) throw Error("文件过大");
+  $("input").value = await f.text();
+});
+document
+  .querySelectorAll("[data-close]")
+  .forEach((el) => (el.onclick = () => el.closest("dialog").close()));
+$("import").onsubmit = guard(async (e) => {
+  e.preventDefault();
+  const text = $("input").value.trim();
+  let items;
+  try {
+    items = batch
+      ? text.startsWith("[")
+        ? JSON.parse(text)
+        : text
+            .split(/\n/)
+            .filter((s) => s.trim())
+            .map((s) => JSON.parse(s))
+      : [{ category: $("category").value, text }];
+  } catch {
+    throw Error("请检查 JSON 格式");
+  }
+  const digest = JSON.stringify(items);
+  if (!token || token.digest !== digest)
+    token = { digest, id: crypto.randomUUID() };
+  $("submit").disabled = true;
+  try {
+    const data = await api("jobs", { items }, token.id);
+    token = null;
+    $("create").close();
+    await show("desk", data.id);
+  } finally {
+    $("submit").disabled = false;
+  }
+});
+$("export").onclick = () => {
+  $("links").innerHTML = ["csv", "json"]
+    .map(
+      (fmt) =>
+        '<a class="link" download href="/api/jobs/' +
+        job.id +
+        "/export?format=" +
+        fmt +
+        '">' +
+        fmt.toUpperCase() +
+        " ↓</a>",
+    )
+    .join("");
+  $("download").showModal();
+};
+async function show(next, id) {
+  const n = ++nonce;
+  clearTimeout(timer);
+  page = next;
+  for (const s of document.querySelectorAll("main>section"))
+    s.hidden = s.id !== page;
+  for (const b of document.querySelectorAll("[data-page]"))
+    b.classList.toggle("active", b.dataset.page === page);
+  if (page === "bench") return benchmark();
+  if (page === "history") {
+    const rows = await api("jobs");
+    $("jobs").innerHTML = rows.length
+      ? "<table><tr><th>批次</th><th>创建时间</th><th>进度</th><th>待复核</th><th>失败</th><th>已退回</th><th>已入库</th></tr>" +
+        rows
+          .map(
+            (r) =>
+              '<tr><td><button class="text" data-job="' +
+              r.id +
+              '"># ' +
+              r.id.slice(0, 8) +
+              " ↗</button></td><td>" +
+              stamp(r.created) +
+              "</td><td>" +
+              (r.total - r.pending) +
+              " / " +
+              r.total +
+              "</td><td>" +
+              r.review +
+              "</td><td>" +
+              r.failed +
+              "</td><td>" +
+              r.rejected +
+              "</td><td>" +
+              r.approved +
+              "</td></tr>",
+          )
+          .join("") +
+        "</table>"
+      : "暂无任务";
+    $("jobs")
+      .querySelectorAll("button")
+      .forEach((b) => (b.onclick = guard(() => show("desk", b.dataset.job))));
+    return;
+  }
+  const target = id || job?.id || (await api("jobs"))[0]?.id;
+  if (n !== nonce) return;
+  if (!target) {
+    $("workspace").innerHTML =
+      '<div class="card empty">' +
+      icon("杯壶") +
+      '<h2>从第一批商品开始</h2><p>用三条虚构资料体验正常入库、售价缺失和多价冲突。</p><button id="demo" class="primary">试用示例批次 →</button></div>';
+    $("demo").onclick = () => openForm(true, true);
+    return;
+  }
+  if (job?.id !== target) active = null;
+  $("workspace").innerHTML =
+    '<div class="grid"><aside class="card queue" id="queue"></aside><article class="card" id="source"></article><article class="card" id="review"></article></div>';
+  await refresh(target, n, true);
+}
+async function refresh(target, n, force = false) {
+  const data = await api("jobs/" + target);
+  if (n !== nonce) return;
+  const old = job?.items.find((x) => x.id === active);
+  job = data;
+  active = active || job.items[0].id;
+  $("subtitle").textContent =
+    "批次 #" + job.id.slice(0, 8) + "　 /　 " + stamp(job.created);
+  $("export").disabled = !job.items.some((x) => x.record);
+  renderList();
+  if (force || old?.version !== current().version) render();
+  if (job.finished < job.total)
+    timer = setTimeout(
+      guard(() => refresh(target, n)),
+      800,
+    );
+}
+function current() {
+  return job.items.find((x) => x.id === active);
+}
+function renderList() {
+  const scroll = $("list")?.scrollTop || 0,
+    left = $("list")?.scrollLeft || 0;
+  $("queue").innerHTML =
+    '<div class="title"><h2>本批商品</h2><span class="count">' +
+    job.total +
+    ' 件</span></div><div class="row spread muted">抽取进度 <span>' +
+    job.finished +
+    " / " +
+    job.total +
+    '</span></div><div class="progress"><div style="width:' +
+    (100 * job.finished) / job.total +
+    '%"></div></div><div class="list" id="list">' +
+    job.items
+      .map((r, i) => {
+        const title =
+          r.record?.values.商品名称 ||
+          r.report?.values.商品名称 ||
+          r.source.match(/(?:名称|品名):([^;|\n]+)/)?.[1] ||
+          r.category + "商品 " + (i + 1);
+        return (
+          '<button class="entry ' +
+          (r.id === active ? "selected" : "") +
+          '" data-id="' +
+          r.id +
+          '">' +
+          icon(r.category) +
+          "<span><b>" +
+          esc(title) +
+          "</b><i>" +
+          r.category +
+          "</i>" +
+          status(r.status) +
+          "</span></button>"
+        );
+      })
+      .join("") +
+    "</div>";
+  $("list").scrollTop = scroll;
+  $("list").scrollLeft = left;
+  $("list")
+    .querySelectorAll("button")
+    .forEach(
+      (b) =>
+        (b.onclick = () => {
+          active = Number(b.dataset.id);
+          renderList();
+          render();
+        }),
+    );
+}
+function highlight(r, focus) {
+  const spans = Object.entries((r.record || r.report)?.evidence || {}).sort(
+    (a, b) => a[1].start - b[1].start,
+  );
+  let last = 0,
+    html = "";
+  for (const [k, v] of spans) {
+    if (v.start < last || (focus && k !== focus)) continue;
+    html +=
+      esc(r.source.slice(last, v.start)) +
+      '<mark class="' +
+      (focus ? "on" : "") +
+      '">' +
+      esc(v.quote) +
+      "</mark>";
+    last = v.end;
+  }
+  $("quote").innerHTML = html + esc(r.source.slice(last));
+}
+function render() {
+  const r = current(),
+    report = r.record || r.report,
+    editable = ["review", "failed"].includes(r.status);
+  $("source").innerHTML =
+    '<div class="title"><h2>供应商原文</h2><span class="count">' +
+    r.category +
+    '</span></div><div class="source" id="quote"></div><div class="legend">绿色标注为已匹配的原文片段</div><div class="row spread muted"><span>' +
+    esc(names[r.model] || "等待执行") +
+    "</span><span>" +
+    (r.ms == null ? "" : r.ms + " ms") +
+    "</span></div><details><summary>查看原始输入</summary><pre>" +
+    esc(r.text) +
+    "</pre></details><details><summary>抽取原始输出</summary><pre>" +
+    esc(r.raw || "暂无输出") +
+    '</pre></details><details id="audit"><summary>处理记录</summary><pre id="events"></pre></details>';
+  highlight(r);
+  $("audit").ontoggle = guard(async (e) => {
+    if (!e.target.open) return;
+    const rows = await api("items/" + r.id + "/events");
+    if (active === r.id)
+      $("events").textContent = rows
+        .map(
+          (a) =>
+            stamp(a.at) +
+            "  " +
+            {
+              review: "待复核",
+              failed: "失败",
+              approve: "通过",
+              reject: "退回",
+              retry: "重试",
+              interrupted: "中断",
+            }[a.kind] +
+            " " +
+            (a.detail.note || a.detail.error || ""),
+        )
+        .join("\n");
+  });
+  const head =
+    '<div class="title"><h2>结构化字段</h2>' + status(r.status) + "</div>";
+  if (!report && !r.error) {
+    $("review").innerHTML =
+      head + "<p>正在处理商品资料，完成后将自动显示结果。</p>";
+    return;
+  }
+  const required = cfg.required[r.category],
+    issues = [...(report?.issues || [])];
+  if (report?.required_missing.length)
+    issues.push("缺少必填项 · " + report.required_missing.join("、"));
+  if (r.error) issues.push(r.error + "。可从原文手动录入。");
+  const keys = Object.keys(cfg.schemas[r.category].properties);
+  const fields = keys
+    .map((k) => {
+      const v = report?.evidence[k]?.quote || "",
+        standard = report?.values[k],
+        must = required.includes(k);
+      return (
+        "<label>" +
+        k +
+        (must ? " <em>*</em>" : "") +
+        (standard && standard !== v
+          ? "<small>→ " + esc(standard) + "</small>"
+          : "") +
+        '<input maxlength="180" aria-label="' +
+        k +
+        '" name="' +
+        k +
+        '" class="' +
+        (must && !v ? "missing" : "") +
+        '" value="' +
+        esc(v) +
+        '" placeholder="' +
+        (must ? "请摘录原文" : "未提供") +
+        '" ' +
+        (editable ? "" : "readonly") +
+        "></label>"
+      );
+    })
+    .join("");
+  $("review").innerHTML =
+    head +
+    '<div class="notice ' +
+    (issues.length ? "warn" : "ok") +
+    '">' +
+    (issues.length
+      ? esc(issues.join(" · "))
+      : "✓　必填项齐全，已匹配 " +
+        Object.keys(report.values).length +
+        " 个字段") +
+    '</div><form id="check"><div class="fields">' +
+    fields +
+    "</div>" +
+    (editable
+      ? '<div class="row actions"><p>* 必填，按原文填写</p>' +
+        (r.status === "failed" && r.attempts < 3
+          ? '<button type="button" id="retry">重试</button>'
+          : "") +
+        '<button type="button" id="reject">退回</button><button class="primary">确认入库 ✓</button></div>'
+      : '<div class="actions row"><button type="button" id="copy">编辑资料并新建任务</button></div>') +
+    "</form>";
+  const form = $("check");
+  for (const el of form.querySelectorAll("input")) {
+    el.onfocus = () => highlight(r, el.name);
+    el.onblur = () => highlight(r);
+    el.oninput = () => {
+      el.closest("label").querySelector("small")?.remove();
+      el.classList.toggle(
+        "missing",
+        required.includes(el.name) && !el.value.trim(),
+      );
+    };
+  }
+  const decide = async (action, note = "") => {
+    const fields =
+      action === "approve"
+        ? Object.fromEntries(
+            [...new FormData(form)].filter(([, v]) => v.trim()),
+          )
+        : {};
+    const data = await api("items/" + r.id + "/decision", {
+      action,
+      fields,
+      version: r.version,
+      note,
+    });
+    toast(
+      {
+        approve: "已入库，可导出本批结果",
+        retry: "已加入重试队列",
+        reject: "已退回并记录原因",
+      }[action],
+    );
+    await show("desk", data.id);
+  };
+  form.onsubmit = guard(async (e) => {
+    e.preventDefault();
+    if (editable) await decide("approve");
+  });
+  if ($("retry")) $("retry").onclick = guard(() => decide("retry"));
+  if ($("reject"))
+    $("reject").onclick = guard(async () => {
+      const note = prompt("请填写退回原因");
+      if (note !== null) await decide("reject", note);
+    });
+  if ($("copy"))
+    $("copy").onclick = () => {
+      openForm();
+      $("category").value = r.category;
+      $("input").value = r.text;
+    };
+}
+async function benchmark() {
+  const data = await api("benchmarks"),
+    rows = data.adapter.rows;
+  const pct = (x) => (x * 100).toFixed(2) + "%";
+  $("metrics").innerHTML =
+    '<div class="card scroll"><table><tr><th>推理方式</th><th>精确率</th><th>召回率</th><th>F1</th><th>JSON 合法率</th><th>多填字段率</th><th>平均延迟</th></tr>' +
+    Object.entries(data)
+      .map(([k, v]) => {
+        const m = v.metrics;
+        return (
+          "<tr><td>" +
+          names[k] +
+          "</td>" +
+          [
+            m.raw.precision,
+            m.raw.recall,
+            m.raw.f1,
+            m.json_rate,
+            m.hallucination_rate,
+          ]
+            .map((x) => "<td>" + pct(x) + "</td>")
+            .join("") +
+          "<td>" +
+          m.mean_ms +
+          " ms</td></tr>"
+        );
+      })
+      .join("") +
+    '</table></div><select aria-label="选择测试样本" id="cases">' +
+    rows
+      .map(
+        (r, i) =>
+          '<option value="' +
+          i +
+          '">' +
+          r.id +
+          " · " +
+          esc(r.gold.商品名称) +
+          "</option>",
+      )
+      .join("") +
+    '</select><div id="case"></div>';
+  function draw() {
+    const i = $("cases").value;
+    $("case").innerHTML =
+      '<div class="card"><h3>测试原文</h3><pre>' +
+      esc(rows[i].text) +
+      '</pre></div><div class="compare">' +
+      [
+        ["人工设定的合成标签", JSON.stringify(rows[i].gold)],
+        ["Qwen2.5 基座", data.base.rows[i].raw],
+        ["MPS LoRA", rows[i].raw],
+      ]
+        .map(([title, s]) => {
+          try {
+            s = JSON.stringify(JSON.parse(s), null, 2);
+          } catch {}
+          return (
+            '<div class="card"><h2>' +
+            title +
+            "</h2><pre>" +
+            esc(s) +
+            "</pre></div>"
+          );
+        })
+        .join("") +
+      "</div>";
+  }
+  $("cases").onchange = draw;
+  draw();
+}
+document
+  .querySelectorAll("[data-page]")
+  .forEach((b) => (b.onclick = guard(() => show(b.dataset.page))));
+guard(async () => {
+  cfg = await api("config");
+  $("engine").textContent = names[cfg.engine];
+  $("category").innerHTML = Object.keys(cfg.schemas)
+    .map((k) => "<option>" + k + "</option>")
+    .join("");
+  await show("desk");
+})();

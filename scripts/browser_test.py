@@ -1,0 +1,76 @@
+"""End-to-end smoke test. Creates a synthetic batch on a local development server."""
+
+import argparse
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def exercise(port, shots):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page(viewport={"width": 1440, "height": 990})
+        errors = []
+        page.on("pageerror", lambda err: errors.append(str(err)))
+        page.set_default_timeout(20000)
+        page.goto(f"http://127.0.0.1:{port}")
+
+        def click(name):
+            page.get_by_role("button", name=name, exact=True).click()
+
+        def capture(name):
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=shots / f"{name}.png", full_page=True)
+
+        click("＋ 新建任务")
+        click("批量导入")
+        click("加载 3 条示例")
+        with page.expect_response(
+            lambda r: r.url.endswith("/api/jobs") and r.status == 202
+        ) as submitted:
+            click("开始抽取 →")
+        expect(page.locator("#subtitle")).to_contain_text(submitted.value.json()["id"][:8])
+        expect(page.locator("#queue")).to_contain_text("3 / 3", timeout=90000)
+        expect(page.locator("#review")).to_contain_text("必填项齐全")
+        capture("desk")
+        page.set_viewport_size({"width": 390, "height": 844})
+        capture("mobile")
+        page.set_viewport_size({"width": 1440, "height": 990})
+        page.locator('[name="品牌"]').fill("不存在的品牌")
+        click("确认入库 ✓")
+        expect(page.locator("#toast")).to_contain_text("无原文依据")
+        page.locator('[name="品牌"]').fill("森屿")
+        page.locator('[name="商品卖点"]').fill("单手开盖")
+        click("确认入库 ✓")
+        expect(page.locator("#review .status")).to_have_text("已入库")
+        click("导出本批 ↓")
+        with page.expect_download() as d:
+            page.get_by_text("CSV ↓", exact=True).click()
+        assert "480 mL" in d.value.path().read_text(encoding="utf-8-sig")
+        page.locator("#download [data-close]").click()
+        page.locator(".entry").nth(1).click()
+        expect(page.locator("#review")).to_contain_text("价格")
+        page.once("dialog", lambda d: d.accept("缺少售价"))
+        click("退回")
+        expect(page.locator("#review .status")).to_have_text("已退回")
+        page.locator(".entry").nth(2).click()
+        expect(page.locator("#review")).to_contain_text("多个候选值")
+        capture("conflict")
+        click("任务记录")
+        expect(page.locator("#jobs")).to_contain_text("3 / 3")
+        click("模型对比")
+        expect(page.locator("#metrics")).to_contain_text("95.92%")
+        capture("compare")
+        assert not errors, errors
+        print("OK", port)
+        browser.close()
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--port", type=int, default=18765)
+    p.add_argument("--shots", type=Path)
+    args = p.parse_args()
+    exercise(args.port, args.shots)

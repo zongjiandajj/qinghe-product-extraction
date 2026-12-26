@@ -32,7 +32,7 @@ GROUPS = [
 def generate():
     rng = random.Random(773)
     result = {"train": [], "validation": [], "test": []}
-    for i, (cat, (names, mats, main, other)) in enumerate(zip(EXTRA, GROUPS)):
+    for i, (cat, (names, mats, main, other)) in enumerate(zip(EXTRA, GROUPS, strict=True)):
         for j, name in enumerate(names.split()):
             split = "train" if j < 8 else "validation" if j < 10 else "test"
             for n in range(8 if j < 8 else 2):
@@ -93,7 +93,7 @@ def generate():
 def verify(groups):
     families = set()
     seen = set()
-    for split, rows in groups.items():
+    for rows in groups.values():
         current = set()
         for row in rows:
             item = Item(category=row["category"], text=row["text"])

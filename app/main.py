@@ -102,6 +102,13 @@ def create_app(path=None, predict=None, kind=None):
             raise HTTPException(503, "worker unavailable")
         return {"status": "ok", "engine": mode}
 
+    @api.get("/api/benchmarks")
+    def benchmarks():
+        return {
+            k: json.loads((ROOT / "docs/results" / f"{k}.json").read_text())
+            for k in ("rules", "base", "adapter")
+        }
+
     @api.get("/api/config")
     def config():
         return dict(

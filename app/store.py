@@ -132,6 +132,7 @@ class Store:
                 report = inspect(item, raw)
             except ValueError as exc:
                 error = str(exc)
+                report = inspect(item, "{}")
         ms = round((time.perf_counter() - start) * 1000)
         state = "failed" if error else "review"
         with self.connect(True) as db:
