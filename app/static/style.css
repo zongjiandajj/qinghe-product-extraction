@@ -305,6 +305,12 @@ mark {
   color: #164c3a;
   border-radius: 3px;
 }
+mark.conflict {
+  color: #843505;
+  background: #ffebcf;
+  text-decoration: underline 2px #cd5c0d;
+  text-underline-offset: 3px;
+}
 mark.on {
   background: #f9de86;
 }

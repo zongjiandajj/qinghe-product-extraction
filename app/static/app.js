@@ -318,23 +318,29 @@ function renderList() {
     );
 }
 function highlight(r, focus) {
-  const spans = Object.entries((r.record || r.report)?.evidence || {}).sort(
-    (a, b) => a[1].start - b[1].start,
-  );
+  // API offsets count Unicode code points. String.slice uses UTF-16 units.
+  const source = Array.from(r.source);
+  const report = r.record || r.report;
+  const spans = [
+    ...Object.entries(report?.evidence || {}),
+    ...Object.entries(report?.conflicts || {}).flatMap(([key, entries]) =>
+      entries.map((span) => [key, span, true]),
+    ),
+  ].sort((a, b) => a[1].start - b[1].start);
   let last = 0,
     html = "";
-  for (const [k, v] of spans) {
+  for (const [k, v, conflict] of spans) {
     if (v.start < last || (focus && k !== focus)) continue;
     html +=
-      esc(r.source.slice(last, v.start)) +
+      esc(source.slice(last, v.start).join("")) +
       '<mark class="' +
-      (focus ? "on" : "") +
+      (conflict ? "conflict" : focus ? "on" : "") +
       '">' +
       esc(v.quote) +
       "</mark>";
     last = v.end;
   }
-  $("quote").innerHTML = html + esc(r.source.slice(last));
+  $("quote").innerHTML = html + esc(source.slice(last).join(""));
 }
 function render() {
   const r = current(),
@@ -352,6 +358,10 @@ function render() {
     "</pre></details><details><summary>抽取原始输出</summary><pre>" +
     esc(r.raw || "暂无输出") +
     '</pre></details><details id="audit"><summary>处理记录</summary><pre id="events"></pre></details>';
+  if (report?.conflicts?.价格?.length) {
+    $("source").querySelector(".legend").textContent =
+      "绿色为已匹配字段，橙色下划线标出冲突售价。请退回核实。";
+  }
   highlight(r);
   $("audit").ontoggle = guard(async (e) => {
     if (!e.target.open) return;

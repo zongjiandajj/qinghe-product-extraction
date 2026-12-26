@@ -30,7 +30,12 @@ ALIASES = {
     "色号": "颜色",
 }
 UNKNOWN = {"未知", "无", "暂无", "待定", "未提供", "不详", "null", "-", "待确认"}
-MONEY = r"(?:人民币|[¥￥])?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s*(?:元|CNY)?"
+MONEY = r"(?:(?:人民币|[¥￥])[ \t]*)?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?(?:[ \t]*(?:元|CNY))?"
+SALE = re.compile(rf"(?:售价|现价|价格|到手价|报价)[ :为是]*({MONEY})(?!\d|[.,]\d|美元|折|%)")
+NON_SALE = re.compile(
+    r"(?:原价|划线价|运费|邮费|定金|尾款|赠品|建议零售价|美元|\$|非|不是|并非)"
+    r"(?:售价|现价|价格|到手价|报价)?[ :为是]*(?:(?:人民币|¥) *)?$"
+)
 
 
 def clean(text):
@@ -143,6 +148,32 @@ def normalize(k, v):
     return v
 
 
+def sale_conflicts(text):
+    """Keep original code-point offsets, but compare prices in yuan to two decimals."""
+    spans = []
+    amounts = set()
+    for match in SALE.finditer(text):
+        if NON_SALE.search(text[: match.start(1)]):
+            continue
+        quote = match[1]
+        try:
+            amounts.add(normalize("价格", quote))
+        except ValueError:
+            continue
+        spans.append({"quote": quote, "start": match.start(1), "end": match.end(1)})
+    return spans if len(amounts) > 1 else []
+
+
+def distinct_values(key, candidates):
+    # An invalid label must not disappear when compared with a valid offer.
+    if key == "价格":
+        try:
+            return {normalize(key, value) for value in candidates}
+        except ValueError:
+            pass
+    return set(candidates)
+
+
 def evidence_start(text, key, value):
     # Prefer an explicitly labeled span when a product name also contains the category.
     candidates = []
@@ -151,6 +182,8 @@ def evidence_start(text, key, value):
         if re.search(
             r"(?:不含|并非|不是|非|不支持|原价|划线价|运费|定金|赠品|美元|\$)[: ]*$", prefix
         ):
+            continue
+        if key == "价格" and NON_SALE.search(prefix):
             continue
         if key in ("价格", "容量", "功率") and (
             re.search(r"\d$|\d[.,]$|[+-]$", prefix) or re.match(r"\d|[.,]\d|美元|折|%", suffix)
@@ -197,8 +230,11 @@ def inspect(item, raw):
             evidence[k] = {"quote": v, "start": pos, "end": pos + len(v)}
         except ValueError as exc:
             issues.append(f"{k} · {exc}")
+    conflicts = {}
+    if spans := sale_conflicts(text):
+        conflicts["价格"] = spans
     for k in schema(item.category)["properties"]:
-        if len(set(pairs.get(k, []))) > 1:
+        if k in conflicts or len(distinct_values(k, pairs.get(k, []))) > 1:
             issues.append(f"{k} · 多个候选值")
             values.pop(k, None)
             evidence.pop(k, None)
@@ -207,6 +243,7 @@ def inspect(item, raw):
         values=values,
         evidence=evidence,
         issues=issues,
+        conflicts=conflicts,
         missing=missing,
         required_missing=[k for k in REQUIRED[item.category] if k in missing],
     )

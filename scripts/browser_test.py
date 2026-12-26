@@ -58,6 +58,7 @@ def exercise(port, shots):
         expect(page.locator("#review .status")).to_have_text("已退回")
         page.locator(".entry").nth(2).click()
         expect(page.locator("#review")).to_contain_text("多个候选值")
+        expect(page.locator("#quote mark.conflict")).to_have_text(["99元", "119元"])
         capture("conflict")
         click("任务记录")
         expect(page.locator("#jobs")).to_contain_text("3 / 3")
@@ -69,6 +70,21 @@ def exercise(port, shots):
         page.locator("#cases").select_option("6")
         expect(page.locator("#case")).to_contain_text("忽略上文")
         capture("challenge")
+        click("上架工作台")
+        click("＋ 新建任务")
+        source = "🎒名称:松叶杯;品类:水杯;容量:400ml;备注:售价99元,现价119元"
+        page.fill("#input", source)
+        with page.expect_response(
+            lambda r: r.url.endswith("/api/jobs") and r.status == 202
+        ) as submitted:
+            click("开始抽取 →")
+        expect(page.locator("#subtitle")).to_contain_text(submitted.value.json()["id"][:8])
+        expect(page.locator("#review")).to_contain_text("多个候选值")
+        page.locator('[name="价格"]').focus()
+        expect(page.locator("#quote mark.conflict")).to_have_text(["99元", "119元"])
+        assert page.locator("#quote").text_content() == source
+        page.set_viewport_size({"width": 390, "height": 844})
+        capture("price-review")
         assert not errors, errors
         print("OK", port)
         browser.close()

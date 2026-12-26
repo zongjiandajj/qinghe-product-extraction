@@ -144,3 +144,42 @@ def test_stress_records(kind):
     assert [{k: r[k] for k in ("id", "category", "text", "gold")} for r in data["rows"]] == read(
         "challenge"
     )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "🎒今日售价99元，现价119元。",
+        "售价：99元；备注：另一个报价为119元",
+        "售价 ９９元 / 到手价￥１１９",
+        "售价99元，售价99元；报价119元",
+    ],
+)
+def test_conflicting_prices_keep_all_spans(source):
+    item = Item(category="杯壶", text=source)
+    for raw in ("{}", '{"价格":"99元"}'):
+        result = inspect(item, raw)
+        assert "价格" not in result["values"] and "价格" in result["required_missing"]
+        spans = result["conflicts"]["价格"]
+        assert len(spans) == source.count("价")
+        for span in spans:
+            assert clean(source)[span["start"] : span["end"]] == span["quote"]
+        assert "价格 · 多个候选值" in result["issues"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "原价139元，现价99元，运费12元，定金10元。",
+        "售价：99元；现价：￥99.00",
+        "建议零售价139元，售价99元。",
+    ],
+)
+def test_same_price_or_other_roles_do_not_conflict(text):
+    result = inspect(Item(category="服饰", text=text), '{"价格":"99元"}')
+    assert not result["issues"] and result["values"]["价格"] == "99.00"
+
+
+@pytest.mark.parametrize("text", ["运费为99元", "原价￥99元", "定金：人民币99元", "建议零售价99元"])
+def test_price_role_with_currency_prefix(text):
+    assert not inspect(Item(category="服饰", text=text), '{"价格":"99元"}')["values"]

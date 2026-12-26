@@ -161,3 +161,15 @@ def test_endpoints(client):
     assert len(client.get("/api/config").json()["schemas"]) == 3
     assert client.get("/api/benchmarks").is_success
     assert client.get("/openapi.json").is_success
+
+
+def test_narrative_conflict_blocks_manual_approval(client):
+    text = "名称：松叶杯；品类：水杯；容量：400ml；备注：售价99元，现价119元"
+    job = submit(client, [{"category": "杯壶", "text": text}])
+    row = wait(client, job)[0]
+    assert len(row["report"]["conflicts"]["价格"]) == 2
+    for price in ("99元", "119元"):
+        response = decision(client, row, fields={**quotes(row), "价格": price})
+        assert response.status_code == 422 and "多个候选值" in response.text
+    assert client.get("/api/jobs/" + job + "/export").status_code == 409
+    assert decision(client, row, "reject", note="请供应商核对两处售价").is_success
