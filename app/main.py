@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.diagnostics import replay
 from app.domain import COMMON, EXTRA, REQUIRED, Item, schema
 from app.inference import REPO, engine
+from app.prices import report as price_report
 from app.store import Conflict, Missing, Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -113,6 +114,10 @@ def create_app(path=None, predict=None, kind=None):
             k: json.loads((ROOT / "docs/results" / f"{prefix}{k}.json").read_text())
             for k in ("rules", "base", "adapter")
         }
+
+    @api.get("/api/price-pairs")
+    def price_pairs():
+        return price_report(ROOT / "docs/results")
 
     @api.get("/api/diagnostics")
     def diagnostics(

@@ -67,15 +67,19 @@ def score(rows):
     )
 
 
-def evaluate(args):
-    rows = read(args.split)
-    predict = engine(args.kind, args.base, args.device, args.adapter)
+def predict_rows(rows, predict):
     for row in rows:
         item = Item(category=row["category"], text=row["text"])
         start = time.perf_counter()
         row["raw"] = predict(item)
         row["ms"] = round((time.perf_counter() - start) * 1000, 2)
         print(row["id"], row["ms"], flush=True)
+    return rows
+
+
+def evaluate(args):
+    rows = read(args.split)
+    predict_rows(rows, engine(args.kind, args.base, args.device, args.adapter))
     report = dict(
         settings={k: str(v) for k, v in vars(args).items() if k != "out"},
         metrics=score(rows),

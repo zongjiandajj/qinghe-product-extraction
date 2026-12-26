@@ -458,7 +458,7 @@ function render() {
               interrupted: "中断",
             }[a.kind] +
             " " +
-            (a.detail.note || a.detail.error || "") +
+            (a.detail.note || a.detail.error || aliasNote(a.detail.aliases)) +
             (a.detail.changes?.length ? "\n" + changeSummary(a.detail.changes) : ""),
         )
         .join("\n");
@@ -517,6 +517,7 @@ function render() {
         Object.keys(report.values).length +
         " 个字段") +
     "</div>" +
+    (report?.aliases && editable ? '<p class="notice neutral">' + esc(aliasNote(report.aliases)) + "</p>" : "") +
     (editable ? '<div class="row review-tools"><button id="preview-item">校验草稿</button>' +
       '<button id="discard" class="text" hidden>恢复抽取值</button>' +
       '<small id="draft-state" hidden>仅此页面暂存，刷新后丢失</small></div>' +
@@ -669,19 +670,63 @@ function diagnostics(selected, rows, draw) {
   return update();
 }
 
+function aliasNote(aliases) {
+  return aliases ? "原文别名已匹配，请复核　" +
+    Object.entries(aliases).map(([k, v]) => k + " → " + v).join("、") : "";
+}
+
+function pricePairs(data) {
+  const root = $("metrics");
+  root.innerHTML = `
+    <section class="card paired">
+      <div class="row spread"><h2>只改售价，其他字段会跟着变吗？</h2>
+        <select id="pair-stage" aria-label="售价校验阶段"><option value="raw">原始输出</option><option value="validated">严格校验后</option><option value="review">复核候选 · 识别别名</option></select></div>
+      <p class="muted">每组只改末尾的价格信息。两条都逐字命中标注才算通过，遇到定金、外币或冲突售价应省略价格。解析失败不算通过。</p>
+      <div class="scroll"><table><thead><tr><th>推理方式</th><th>售价通过 / 全部</th><th>其他字段改变 / 可比较</th><th>不可比较</th></tr></thead><tbody id="pair-stats"></tbody></table></div>
+      <div class="row spread">
+      <select aria-label="选择售价对照组" id="pair-choice">${data.rules.raw.pairs.map((p,i) =>
+        `<option value="${i}">${esc(p.id)} · ${esc(p.name)}${p.sides[1].expected === null ? " · 应省略" : " · 改价"}</option>`).join("")}</select>
+      <a href="/api/price-pairs" download="price-pairs.json">下载对照 JSON ↓</a></div>
+      <div id="pair-text"></div>
+      <div class="compare" id="pair-details" aria-live="polite"></div>
+    </section>`;
+  const stage = $("pair-stage"), choice = $("pair-choice");
+  function draw() {
+    const outputs = Object.entries(data).map(([kind, d]) => [kind, d[stage.value]]);
+    $("pair-stats").innerHTML = outputs.map(([kind, d]) => `<tr><td>${names[kind]}</td>
+      <td><b>${d.correct} / ${d.total}</b></td><td>${d.drift} / ${d.comparable}</td><td>${d.invalid} 组</td></tr>`).join("");
+    const {sides} = outputs[0][1].pairs[choice.value];
+    const pos = (i) => i ? "变更后" : "原资料";
+    $("pair-text").innerHTML = sides.map((s,i) =>
+      `<div><b>${pos(i)}　·　标注 ${esc(s.expected ?? "省略")}</b><pre>${esc(s.text)}</pre></div>`).join("");
+    $("pair-details").innerHTML = outputs.map(([kind,d]) => {
+      const p = d.pairs[choice.value];
+      const changes = p.drift === null ? "无法比较其他字段" : p.drift.length ?
+        "其他字段改变　" + p.drift.map(esc).join("、") : "其他字段未变";
+      return `<article><h3>${names[kind]}</h3>${p.sides.map((s,i) =>
+        `<p class="${s.correct ? "ok" : "warn"}">${pos(i)}　${esc(s.valid ? (s.actual ?? "省略") : "无效输出")}　${s.correct ? "✓" : "✕"}</p>`).join("")}
+        <small>${changes}</small><details><summary>查看两次输出</summary>${p.sides.map((s,i) =>
+          `<b>${pos(i)}</b><pre>${esc(stage.value === "raw" ? s.raw : JSON.stringify(s.fields,null,2))}</pre>`).join("")}</details></article>`;
+    }).join("");
+  }
+  stage.onchange = choice.onchange = draw;
+  draw();
+}
+
 let split = "test";
-for (const id of ["test", "challenge"])
+for (const id of ["test", "challenge", "pairs"])
   $(id).onclick = guard(async () => {
     split = id;
     await benchmark();
   });
 async function benchmark() {
   const selected = split, visit = nonce;
-  const data = await api("benchmarks?split=" + selected),
-    rows = data.adapter.rows;
+  const data = await api(selected === "pairs" ? "price-pairs" : "benchmarks?split=" + selected);
   if (split !== selected || visit !== nonce) return;
-  for (const id of ["test", "challenge"])
+  for (const id of ["test", "challenge", "pairs"])
     $(id).classList.toggle("active", selected === id);
+  if (selected === "pairs") return pricePairs(data);
+  const rows = data.adapter.rows;
   const pct = (x) => (x * 100).toFixed(2) + "%";
   $("metrics").innerHTML =
     '<div class="card scroll"><table><tr><th>推理方式</th><th>精确率</th><th>召回率</th><th>F1</th><th>JSON 合法率</th><th>多填字段率</th><th>平均延迟</th></tr>' +

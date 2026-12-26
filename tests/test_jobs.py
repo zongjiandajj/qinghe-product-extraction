@@ -237,3 +237,21 @@ def test_manual_recovery_preview_after_failure(tmp_path):
         assert all(d["before"] is None for d in result["changes"])
         assert decision(c, row, "retry").is_success
         assert preview(c, row, data).status_code == 409
+
+
+def test_alias_review_keeps_source_and_needs_explicit_approval(tmp_path):
+    item = dict(
+        category="杯壶", text="品名：晨桥随行杯；品类：随行杯；容量：470毫升；运费：9元；售价：82元"
+    )
+    raw = '{"商品名称":"晨桥随行杯","品类":"随行杯","容量":"470毫升","售价":"82元"}'
+    with TestClient(create_app(tmp_path / "db", lambda _: raw)) as c:
+        job = submit(c, [item])
+        row = wait(c, job)[0]
+        assert row["status"] == "review" and row["raw"] == raw
+        assert row["report"]["aliases"] == {"售价": "价格"}
+        assert quotes(row)["价格"] == "82元"
+        assert c.get(f"/api/jobs/{job}/export").status_code == 409
+        assert decision(c, row, fields=json.loads(raw)).status_code == 422
+        assert decision(c, row, fields=quotes(row)).is_success
+        event = c.get(f"/api/items/{row['id']}/events").json()[0]
+        assert event["detail"]["aliases"] == {"售价": "价格"} and event["detail"]["raw"] == raw

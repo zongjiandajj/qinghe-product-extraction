@@ -247,3 +247,37 @@ def inspect(item, raw):
         missing=missing,
         required_missing=[k for k in REQUIRED[item.category] if k in missing],
     )
+
+
+def review_candidates(item, raw):
+    """Only the model-to-review boundary can repair a literal, tagged alias."""
+    try:
+        return inspect(item, raw)
+    except ValueError:
+        obj = parse(raw)
+        if not isinstance(obj, dict):
+            raise
+        pairs = tagged(item.text)
+        canonical = {}
+        aliases = {}
+        for key, value in obj.items():
+            target = ALIASES.get(key, key)
+            if target in canonical:
+                raise
+            if key != target:
+                if not isinstance(value, str) or value not in pairs.get(target, []):
+                    raise
+                # A synonym on a different field or an incidental substring
+                # is insufficient. Require this literal label and value.
+                if not any(
+                    re.fullmatch(rf"\s*{re.escape(key)}\s*:\s*{re.escape(value)}\s*", part)
+                    for part in re.split(r"[;|\n。]", clean(item.text))
+                ):
+                    raise
+                aliases[key] = target
+            canonical[target] = value
+        if not aliases:
+            raise
+        checked = inspect(item, json.dumps(canonical))
+        checked["aliases"] = aliases
+        return checked

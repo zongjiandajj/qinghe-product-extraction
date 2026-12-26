@@ -654,3 +654,19 @@ th {
 .neutral, #preview-result { background: #eff4f8; color: #294960; }
 #preview-result { padding: 12px; margin: 0 0 14px; border-radius: 8px; }
 .draft-badge { margin-left: 5px; color: #246386; font-size: 12px; }
+#splits, .paired .row { flex-wrap: wrap; }
+#metrics .paired select { margin: 5px 0; }
+.paired .row { margin: 14px 0; }
+.paired .row:first-child { margin-top: 0; }
+.paired .row h2 { margin: 0; }
+#pair-text { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+#pair-text div, #pair-details article { padding:16px; border-radius:10px; background:#f4f8f5; min-width:0; }
+#pair-details article { background:white; border:1px solid var(--line); overflow-wrap:anywhere; }
+#pair-details p { border-radius:6px; padding:8px; }
+#pair-details details { margin-top:12px; }
+#pair-details summary { cursor:pointer; color:var(--green); }
+.paired pre { margin:8px 0 0; }
+@media(max-width:760px){
+  #pair-text, #pair-details { grid-template-columns:minmax(0,1fr); }
+  #splits button { padding:9px 7px; font-size:13px; }
+}

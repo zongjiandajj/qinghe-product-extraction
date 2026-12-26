@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from app.domain import Item, clean, inspect
+from app.domain import Item, clean, inspect, review_candidates
 
 DDL = """
 CREATE TABLE IF NOT EXISTS jobs(
@@ -162,7 +162,7 @@ class Store:
                 if not storable_output(output):
                     raise ValueError("模型输出须为不超过 64 KiB 的 UTF-8 文本，请核对原文或重试")
                 raw = output
-                report = inspect(item, raw)
+                report = review_candidates(item, raw)
             except ValueError as exc:
                 error = str(exc)
                 report = inspect(item, "{}")
@@ -173,7 +173,10 @@ class Store:
                 """UPDATE items SET status=?,raw=?,report=?,error=?,ms=?,version=version+1 WHERE id=?""",
                 (state, raw, dump(report), error, ms, row["id"]),
             )
-            event(db, row["id"], state, dict(model=model, raw=raw, error=error, ms=ms))
+            detail = dict(model=model, raw=raw, error=error, ms=ms)
+            if report and report.get("aliases"):
+                detail["aliases"] = report["aliases"]
+            event(db, row["id"], state, detail)
         return True
 
     def jobs(self):

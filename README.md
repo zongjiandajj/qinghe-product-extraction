@@ -17,6 +17,8 @@ Python 3.11 · FastAPI · Pydantic · SQLite WAL · 原生 JavaScript · Qwen2.5
 | 模板留出集，12 条，101 个字段 | 0.6711 | 0.6105 | **0.9592** |
 | 手写压力集，9 条，47 个字段 | **0.5231** | 0.3492 | 0.5000 |
 
+[售价对照实验](docs/prices.md)在 9 组手写改价样本上复跑三个引擎。LoRA 常把「售价」原样当作字段名。严格校验后通过 1 组，增加原文别名核对后复核候选通过 4 组，标签规则通过 6 组。这些样本参与了规则设计。
+
 压力集包含运费、定金、否定属性、冲突售价和干扰指令。两组都很小，不能据此估算真实业务准确率或节约工时。CUDA 4 位 QLoRA 已提供实现与配置，本次未在 GPU 上跑该方案。查看[逐条原始预测](docs/results/)和[训练记录](docs/results/history.jsonl)。
 
 ## 复核到一半，能否先处理下一件？
@@ -67,7 +69,8 @@ ENGINE=adapter DEVICE=mps BASE_MODEL=models/base ADAPTER=runs/mps/best ./scripts
 flowchart LR
     A[输入文本与上架类目] --> B[预处理]
     B --> C[模型或标签规则]
-    C --> D{JSON Schema}
+    C --> L[核对原文别名并保留原始输出]
+    L --> D{JSON Schema}
     D -->|通过| E[原文定位与标准化]
     D -->|失败| F[保留原输出]
     F -->|重试| C
