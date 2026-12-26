@@ -21,6 +21,7 @@ def exercise(port, shots):
         def capture(name):
             assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
             if shots:
+                expect(page.locator("#toast")).to_be_hidden(timeout=8000)
                 shots.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=shots / f"{name}.png", full_page=True)
 
