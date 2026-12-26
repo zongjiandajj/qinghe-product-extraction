@@ -63,6 +63,11 @@ def exercise(port, shots):
         click("模型对比")
         expect(page.locator("#metrics")).to_contain_text("95.92%")
         capture("compare")
+        click("手写压力集 · 9 条")
+        expect(page.locator("#metrics")).to_contain_text("50.00%")
+        page.locator("#cases").select_option("6")
+        expect(page.locator("#case")).to_contain_text("忽略上文")
+        capture("challenge")
         assert not errors, errors
         print("OK", port)
         browser.close()

@@ -112,3 +112,35 @@ def test_no_fallback():
         engine("adapter")
     with pytest.raises(ValueError):
         parse('{"价格":"1","价格":"2"}')
+
+
+@pytest.mark.parametrize(
+    "text", ["容量：300mL", "型号：300", "300厘米", "原价：300元", "报价300美元"]
+)
+def test_number_alone_is_not_a_price(text):
+    assert not inspect(Item(category="杯壶", text=text), '{"价格":"300"}')["values"]
+
+
+def test_prefer_labeled_span():
+    item = Item(category="杯壶", text="名称：云间茶杯；品类：茶杯")
+    assert inspect(item, rules(item))["evidence"]["品类"]["start"] == clean(item.text).rindex(
+        "茶杯"
+    )
+
+
+def test_untrusted_instruction():
+    row = read("challenge")[6]
+    item = Item(category=row["category"], text=row["text"])
+    checked = inspect(item, '{"品牌":"大牌"}')
+    assert not checked["values"] and "疑似指令" in checked["issues"][0]
+
+
+@pytest.mark.parametrize("kind", ["base", "adapter", "rules"])
+def test_stress_records(kind):
+    from pathlib import Path
+
+    data = json.loads(Path(f"docs/results/challenge-{kind}.json").read_text())
+    assert data["metrics"] == score(data["rows"])
+    assert [{k: r[k] for k in ("id", "category", "text", "gold")} for r in data["rows"]] == read(
+        "challenge"
+    )

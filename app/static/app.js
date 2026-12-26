@@ -488,9 +488,19 @@ function render() {
       $("input").value = r.text;
     };
 }
+let split = "test";
+for (const id of ["test", "challenge"])
+  $(id).onclick = guard(async () => {
+    split = id;
+    await benchmark();
+  });
 async function benchmark() {
-  const data = await api("benchmarks"),
+  const selected = split;
+  const data = await api("benchmarks?split=" + selected),
     rows = data.adapter.rows;
+  if (split !== selected) return;
+  for (const id of ["test", "challenge"])
+    $(id).classList.toggle("active", selected === id);
   const pct = (x) => (x * 100).toFixed(2) + "%";
   $("metrics").innerHTML =
     '<div class="card scroll"><table><tr><th>推理方式</th><th>精确率</th><th>召回率</th><th>F1</th><th>JSON 合法率</th><th>多填字段率</th><th>平均延迟</th></tr>' +

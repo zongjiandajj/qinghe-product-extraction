@@ -103,9 +103,10 @@ def create_app(path=None, predict=None, kind=None):
         return {"status": "ok", "engine": mode}
 
     @api.get("/api/benchmarks")
-    def benchmarks():
+    def benchmarks(split: Literal["test", "challenge"] = "test"):
+        prefix = "challenge-" if split == "challenge" else ""
         return {
-            k: json.loads((ROOT / "docs/results" / f"{k}.json").read_text())
+            k: json.loads((ROOT / "docs/results" / f"{prefix}{k}.json").read_text())
             for k in ("rules", "base", "adapter")
         }
 

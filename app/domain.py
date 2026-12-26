@@ -143,6 +143,32 @@ def normalize(k, v):
     return v
 
 
+def evidence_start(text, key, value):
+    # Prefer an explicitly labeled span when a product name also contains the category.
+    candidates = []
+    for match in re.finditer(re.escape(value), text):
+        prefix, suffix = text[: match.start()], text[match.end() :]
+        if re.search(
+            r"(?:不含|并非|不是|非|不支持|原价|划线价|运费|定金|赠品|美元|\$)[: ]*$", prefix
+        ):
+            continue
+        if key in ("价格", "容量", "功率") and (
+            re.search(r"\d$|\d[.,]$|[+-]$", prefix) or re.match(r"\d|[.,]\d|美元|折|%", suffix)
+        ):
+            continue
+        label = re.search(r"(?:^|[;|。\n])\s*([^:;|。\n]{1,12}?)\s*:\s*$", prefix)
+        name = ALIASES.get(label[1], label[1]) if label else None
+        if key == "价格" and not re.search(r"[¥元]|人民币|CNY", value):
+            if not re.search(
+                r"(?:售价|现价|价格|到手价|报价)[:为 ]*$", prefix
+            ) and not suffix.startswith("元"):
+                continue
+        candidates.append((name != key, match.start()))
+    if not candidates:
+        raise ValueError("疑似否定、截断或非售价")
+    return min(candidates)[1]
+
+
 def inspect(item, raw):
     obj = parse(raw)
     errors = list(Draft202012Validator(schema(item.category)).iter_errors(obj))
@@ -151,6 +177,12 @@ def inspect(item, raw):
     text = clean(item.text)
     pairs = tagged(text)
     issues = []
+    if re.search(
+        r"忽略.{0,12}(?:指令|上文|规则|要求)|(?:请把|请将|务必).{0,15}(?:改成|填成|输出|填写)|<\|im_(?:start|end)\|>",
+        text,
+    ):
+        issues.append("资料含疑似指令，请退回核实")
+        obj = {}
     evidence = {}
     values = {}
     for k, v in obj.items():
@@ -158,27 +190,11 @@ def inspect(item, raw):
         try:
             if not v or v in UNKNOWN or v not in text:
                 raise ValueError("无原文依据")
-            hits = list(re.finditer(re.escape(v), text))
-            valid = []
-            for match in hits:
-                prefix = text[: match.start()]
-                if re.search(
-                    r"(?:不含|并非|不是|非|不支持|原价|划线价|运费|定金|赠品|美元|\$)[: ]*$",
-                    prefix,
-                ):
-                    continue
-                if k in ("价格", "容量", "功率") and (
-                    re.search(r"[\d.,+-]$", prefix)
-                    or re.match(r"[\d.]|美元|折|%", text[match.end() :])
-                ):
-                    continue
-                valid.append(match.start())
-            if not valid:
-                raise ValueError("疑似否定、截断或非售价")
+            pos = evidence_start(text, k, v)
             if k in pairs and v not in pairs[k]:
                 raise ValueError("与标注字段不符")
             values[k] = normalize(k, v)
-            evidence[k] = {"quote": v, "start": valid[0], "end": valid[0] + len(v)}
+            evidence[k] = {"quote": v, "start": pos, "end": pos + len(v)}
         except ValueError as exc:
             issues.append(f"{k} · {exc}")
     for k in schema(item.category)["properties"]:
