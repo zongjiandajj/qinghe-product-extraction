@@ -1,0 +1,114 @@
+import json
+
+import pytest
+
+from app.domain import Item, clean, inspect, normalize, parse, rules
+from app.inference import engine
+from scripts.dataset import generate, read, verify
+from scripts.evaluate import score
+from scripts.train import encode
+
+
+@pytest.mark.parametrize(
+    ("key", "v", "expected"),
+    [
+        ("容量", "0.35L", "350 mL"),
+        ("价格", "￥1,299.9", "1299.90"),
+        ("尺码", "xl", "XL"),
+        ("功率", "0.065千瓦", "65 W"),
+    ],
+)
+def test_units(key, v, expected):
+    assert normalize(key, v) == expected
+
+
+@pytest.mark.parametrize("raw", ["0", "1.999", "10-20", "美元99", "NaN", "-2", "1000001"])
+def test_invalid_price(raw):
+    with pytest.raises(ValueError):
+        normalize("价格", raw)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"功率":"10W"}',
+        '{"品牌":null}',
+        '{"品牌":" "}',
+        '{"价格":8}',
+        '{"价格":"8","价格":"9"}',
+        "null",
+        "[]",
+        "NaN",
+        "```json\n{}\n```",
+    ],
+)
+def test_fail_closed(raw):
+    with pytest.raises(ValueError):
+        inspect(Item(category="杯壶", text="价格：8"), raw)
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "text"),
+    [
+        ("品牌", "山川", "山河"),
+        ("价格", "20", "售价120元"),
+        ("价格", "399元", "原价399元"),
+        ("颜色", "红色", "不是红色"),
+        ("材质", "纯棉", "材质：羊毛；品名：纯棉感外套"),
+        ("价格", "199元", "价格：199元；售价：299元"),
+    ],
+)
+def test_no_unverified_values(key, value, text):
+    report = inspect(Item(category="服饰", text=text), json.dumps({key: value}))
+    assert report["issues"] and not report["values"]
+
+
+def test_evidence_matches_normalized_source():
+    item = Item(category="杯壶", text="品牌：森屿；品名：森林杯；容量：０.４Ｌ；售价：９元")
+    report = inspect(item, rules(item))
+    assert report["required_missing"] == ["品类"]
+    assert report["values"]["容量"] == "400 mL"
+    for v in report["evidence"].values():
+        assert clean(item.text)[v["start"] : v["end"]] == v["quote"]
+
+
+def test_data_integrity():
+    data = generate()
+    verify(data)
+    for split, rows in data.items():
+        assert read(split) == rows
+
+
+@pytest.mark.parametrize("kind", ["base", "adapter", "rules"])
+def test_published_metrics(kind):
+    from pathlib import Path
+
+    record = json.loads(Path(f"docs/results/{kind}.json").read_text())
+    assert score(record["rows"]) == record["metrics"]
+    assert [{k: r[k] for k in ("id", "category", "text", "gold")} for r in record["rows"]] == read(
+        "test"
+    )
+
+
+def test_mask():
+    class Tokenizer:
+        eos_token_id = 1
+
+        def apply_chat_template(self, *args, **kwargs):
+            return "prompt"
+
+        def encode(self, text, **kwargs):
+            return list(text.encode())
+
+    row = read("train")[0]
+    ids, labels = encode(Tokenizer(), row, 1024)
+    assert labels[:6] == [-100] * 6 and ids[6:] == labels[6:] and labels[-1] == 1
+    with pytest.raises(ValueError):
+        encode(Tokenizer(), row, 4)
+
+
+def test_no_fallback():
+    with pytest.raises(ValueError):
+        engine("adapter")
+    with pytest.raises(ValueError):
+        parse('{"价格":"1","价格":"2"}')

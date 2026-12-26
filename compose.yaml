@@ -1,0 +1,12 @@
+name: qinghe-product-extraction
+services:
+  web:
+    build: .
+    environment:
+      ENGINE: rules
+    ports:
+      - "127.0.0.1:${PRODUCT_PORT:-18765}:8000"
+    volumes:
+      - catalog:/srv/state
+volumes:
+  catalog:

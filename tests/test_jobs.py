@@ -1,0 +1,163 @@
+import json
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.domain import Item, rules
+from app.main import create_app
+from app.store import Conflict, Store
+
+examples = json.loads(Path("examples/products.json").read_text())
+
+
+@pytest.fixture
+def client(tmp_path):
+    with TestClient(create_app(tmp_path / "test.db", kind="rules")) as c:
+        yield c
+
+
+def submit(client, rows, token="batch1"):
+    response = client.post("/api/jobs", json={"items": rows}, headers={"Idempotency-Key": token})
+    assert response.status_code == 202
+    return response.json()["id"]
+
+
+def wait(client, job):
+    for _ in range(150):
+        r = client.get("/api/jobs/" + job).json()
+        if r["finished"] == r["total"]:
+            return r["items"]
+        time.sleep(0.02)
+    raise TimeoutError
+
+
+def decision(client, r, act="approve", **kwargs):
+    return client.post(
+        f"/api/items/{r['id']}/decision", json={"action": act, "version": r["version"], **kwargs}
+    )
+
+
+def quotes(row):
+    return {k: v["quote"] for k, v in row["report"]["evidence"].items()}
+
+
+def test_batch_review(client):
+    job = submit(client, examples)
+    export = "/api/jobs/" + job + "/export"
+    a, b, c = wait(client, job)
+    assert client.get(export).status_code == 409
+    assert decision(client, a, fields={**quotes(a), "品牌": "虚构"}).status_code == 422
+    assert decision(client, a, fields=quotes(a)).status_code == 200
+    assert decision(client, a, fields=quotes(a)).status_code == 409
+    assert decision(client, b, fields=quotes(b)).status_code == 422
+    assert decision(client, b, "reject", note="缺价格").is_success
+    assert decision(client, c, fields={**quotes(c), "价格": "99元"}).status_code == 422
+    rows = client.get(export).json()
+    assert len(rows) == 1 and rows[0]["价格"] == "129.00" and rows[0]["容量"] == "480 mL"
+    assert client.get(export + "?format=csv").content.startswith(b"\xef\xbb\xbf")
+    assert client.get("/api/jobs").json()[0]["approved"] == 1
+    assert client.get(f"/api/items/{b['id']}/events").json()[-1]["detail"]["note"] == "缺价格"
+
+
+def test_idempotency(client):
+    with ThreadPoolExecutor(6) as pool:
+        ids = list(pool.map(lambda _: submit(client, examples), range(12)))
+    assert len(set(ids)) == 1 and len(client.get("/api/jobs").json()) == 1
+    assert (
+        client.post(
+            "/api/jobs", json={"items": examples[:1]}, headers={"Idempotency-Key": "batch1"}
+        ).status_code
+        == 409
+    )
+
+
+def test_competing_approvals(client):
+    a = wait(client, submit(client, examples[:1]))[0]
+    with ThreadPoolExecutor(2) as pool:
+        statuses = list(
+            pool.map(lambda _: decision(client, a, fields=quotes(a)).status_code, range(2))
+        )
+    assert sorted(statuses) == [200, 409]
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        [],
+        examples * 17,
+        [{"text": " ", "category": "杯壶"}],
+        [{"text": "x", "category": "美妆"}],
+        [{"text": "a" * 2401, "category": "数码"}],
+    ],
+)
+def test_bad_input(client, items):
+    assert client.post("/api/jobs", json={"items": items}).status_code == 422
+
+
+def test_export_formula(client):
+    item = {"category": "服饰", "text": "名称：=1+2；品类：衬衫；尺码：s；价格：9"}
+    job = submit(client, [item])
+    row = wait(client, job)[0]
+    decision(client, row, fields=quotes(row))
+    assert "'=1+2" in client.get(f"/api/jobs/{job}/export?format=csv").text
+
+
+def test_failure_retry(tmp_path):
+    answers = iter(["{", None])
+
+    def infer(item):
+        data = next(answers)
+        return data or rules(item)
+
+    with TestClient(create_app(tmp_path / "test.db", infer, "base")) as c:
+        job = submit(c, examples[:1])
+        row = wait(c, job)[0]
+        assert row["status"] == "failed"
+        assert decision(c, row, "retry").is_success
+        retry = wait(c, job)[0]
+        assert retry["attempts"] == 2 and retry["status"] == "review"
+        assert decision(c, retry, "retry").status_code == 409
+
+
+def test_attempt_limit(tmp_path):
+    def fail(_):
+        raise RuntimeError("secret")
+
+    with TestClient(create_app(tmp_path / "test.db", fail, "base")) as c:
+        job = submit(c, examples[:1])
+        for attempt in range(1, 4):
+            row = wait(c, job)[0]
+            assert "secret" not in row["error"]
+            assert decision(c, row, "retry").status_code == (200 if attempt < 3 else 409)
+        assert decision(c, row, fields=json.loads(rules(Item(**examples[0])))).is_success
+
+
+def test_recover(tmp_path):
+    store = Store(tmp_path / "test.db")
+    store.start()
+    job = store.submit([Item(**examples[0])], "first")
+    store.claim("base")
+    store.start()
+    row = store.get(job)["items"][0]
+    assert row["status"] == "failed"
+    assert store.history(row["id"])[0]["kind"] == "interrupted"
+
+
+def test_backpressure(tmp_path):
+    store = Store(tmp_path / "test.db")
+    store.start()
+    for i in range(4):
+        store.submit([Item(**examples[0])] * 50, str(i))
+    with pytest.raises(Conflict):
+        store.submit([Item(**examples[0])], "overflow")
+
+
+def test_endpoints(client):
+    assert client.get("/health").json()["engine"] == "rules"
+    assert client.get("/api/jobs/unknown").status_code == 404
+    assert len(client.get("/api/config").json()["schemas"]) == 3
+    assert client.get("/api/benchmarks").is_success
+    assert client.get("/openapi.json").is_success

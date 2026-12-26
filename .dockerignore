@@ -1,0 +1,6 @@
+**
+!requirements.txt
+!examples/products.json
+!app/*.py
+!app/static/*
+!docs/results/*.json
