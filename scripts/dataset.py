@@ -1,8 +1,9 @@
 """Synthetic suppliers. Reserve entire product families and prose patterns for evaluation."""
 
-from pathlib import Path
 import json
 import random
+from pathlib import Path
+
 from app.domain import EXTRA, Item, clean, inspect
 
 ROOT = Path("data")
@@ -57,10 +58,7 @@ def generate():
                     b: rng.choice(other.split()),
                 }
                 for key in list(info):
-                    if (
-                        key not in ("商品名称", "品类", a, "价格")
-                        and rng.random() < 0.46
-                    ):
+                    if key not in ("商品名称", "品类", a, "价格") and rng.random() < 0.46:
                         del info[key]
                 if n in (1, 4):
                     del info[rng.choice(["价格", a])]
@@ -79,15 +77,9 @@ def generate():
                             else f"请录入「{title}」（{kind}）。"
                         )
                     )
-                    text = (
-                        lead
-                        + "，".join(k + "为" + v for k, v in d.items())
-                        + "。不含赠品。"
-                    )
+                    text = lead + "，".join(k + "为" + v for k, v in d.items()) + "。不含赠品。"
                 else:
-                    text = rng.choice(["；", " | ", "\n"]).join(
-                        k + "：" + v for k, v in parts
-                    )
+                    text = rng.choice(["；", " | ", "\n"]).join(k + "：" + v for k, v in parts)
                     if n in (0, 3):
                         text += "；原价：599元"
                 result[split].append(

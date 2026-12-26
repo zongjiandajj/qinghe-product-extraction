@@ -1,11 +1,12 @@
 """Measure raw model output separately from the deterministic validation layer."""
 
 import argparse
-from collections import Counter
 import json
 import math
-from pathlib import Path
 import time
+from collections import Counter
+from pathlib import Path
+
 from app.domain import Item, clean, inspect, parse
 from app.inference import REPO, engine
 from scripts.dataset import read

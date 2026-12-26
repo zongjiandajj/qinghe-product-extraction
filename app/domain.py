@@ -95,11 +95,7 @@ def tagged(text):
 
 def rules(item):
     return json.dumps(
-        {
-            k: v[0]
-            for k, v in tagged(item.text).items()
-            if k in schema(item.category)["properties"]
-        },
+        {k: v[0] for k, v in tagged(item.text).items() if k in schema(item.category)["properties"]},
         ensure_ascii=False,
     )
 

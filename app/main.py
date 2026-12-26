@@ -1,0 +1,169 @@
+import csv
+import fcntl
+import json
+import logging
+import os
+from contextlib import asynccontextmanager
+from io import StringIO
+from pathlib import Path
+from threading import Event, Thread
+from typing import Literal
+from uuid import uuid4
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.domain import COMMON, EXTRA, REQUIRED, Item, schema
+from app.inference import REPO, engine
+from app.store import Conflict, Missing, Store
+
+ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(ROOT / ".env")
+
+
+class Batch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[Item] = Field(min_length=1, max_length=50)
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(ge=0)
+    action: Literal["approve", "reject", "retry"]
+    fields: dict[str, str] = Field(default_factory=dict, max_length=20)
+    note: str = Field(default="", max_length=300)
+
+
+def safe_cell(value):
+    if value.lstrip().startswith(("=", "-", "+", "@")) or value.startswith(("\t", "\r", "\n")):
+        return "'" + value
+    return value
+
+
+def create_app(path=None, predict=None, kind=None):
+    store = Store(path or os.getenv("DB_PATH", ".local/catalog.sqlite"))
+    mode = kind or os.getenv("ENGINE", "rules")
+    stop = Event()
+    wake = Event()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        with store.path.with_suffix(".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            store.start()
+            infer = predict or engine(
+                mode,
+                os.getenv("BASE_MODEL", REPO),
+                os.getenv("DEVICE", "cpu"),
+                os.getenv("ADAPTER", ""),
+            )
+            stop.clear()
+
+            def loop():
+                while not stop.is_set():
+                    try:
+                        if store.process(infer, mode):
+                            continue
+                    except Exception:
+                        logging.exception("后台任务执行异常")
+                    wake.wait(1)
+                    wake.clear()
+
+            thread = Thread(target=loop, daemon=True)
+            thread.start()
+            app.state.worker = thread
+            try:
+                yield
+            finally:
+                stop.set()
+                wake.set()
+                thread.join()
+
+    api = FastAPI(title="青禾 · 商品上架信息抽取", version="1.0", lifespan=lifespan)
+    api.mount("/static", StaticFiles(directory=ROOT / "app/static"), name="static")
+
+    @api.exception_handler(Missing)
+    @api.exception_handler(Conflict)
+    @api.exception_handler(ValueError)
+    async def invalid(request: Request, exc):
+        status = 404 if isinstance(exc, Missing) else 409 if isinstance(exc, Conflict) else 422
+        return JSONResponse({"detail": str(exc)}, status_code=status)
+
+    @api.get("/", include_in_schema=False)
+    def home():
+        return FileResponse(ROOT / "app/static/index.html")
+
+    @api.get("/health")
+    def health():
+        if not api.state.worker.is_alive():
+            raise HTTPException(503, "worker unavailable")
+        return {"status": "ok", "engine": mode}
+
+    @api.get("/api/config")
+    def config():
+        return dict(
+            engine=mode,
+            schemas={c: schema(c) for c in EXTRA},
+            required=REQUIRED,
+            examples=json.loads((ROOT / "examples/products.json").read_text()),
+        )
+
+    @api.post("/api/jobs", status_code=202)
+    def submit(
+        batch: Batch,
+        idempotency_key: str | None = Header(default=None, min_length=1, max_length=128),
+    ):
+        job = store.submit(batch.items, idempotency_key or uuid4().hex)
+        wake.set()
+        return {"id": job}
+
+    @api.get("/api/jobs")
+    def jobs():
+        return store.jobs()
+
+    @api.get("/api/jobs/{job}")
+    def detail(job: str):
+        return store.get(job)
+
+    @api.get("/api/items/{item}/events")
+    def events(item: int):
+        return store.history(item)
+
+    @api.post("/api/items/{item}/decision")
+    def decide(item: int, body: Decision):
+        job = store.decide(item, **body.model_dump())
+        wake.set()
+        return {"id": job}
+
+    @api.get("/api/jobs/{job}/export")
+    def export(job: str, format: Literal["json", "csv"] = "json"):
+        rows = [
+            {"id": r["id"], "类目": r["category"], **r["record"]["values"]}
+            for r in store.get(job)["items"]
+            if r["record"]
+        ]
+        if not rows:
+            raise Conflict("还没有已入库商品")
+        headers = {"Content-Disposition": f'attachment; filename="products-{job}.{format}"'}
+        if format == "json":
+            return JSONResponse(rows, headers=headers)
+        stream = StringIO()
+        writer = csv.DictWriter(
+            stream, fieldnames=["id", "类目"] + COMMON + sum(EXTRA.values(), [])
+        )
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({k: safe_cell(str(v)) for k, v in row.items()})
+        return Response(
+            stream.getvalue().encode("utf-8-sig"),
+            media_type="text/csv",
+            headers=headers,
+        )
+
+    return api
+
+
+app = create_app()

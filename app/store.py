@@ -1,0 +1,228 @@
+"""Single-host queue. Never hold the SQLite write lock during generation."""
+
+import hashlib
+import json
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from uuid import uuid4
+
+from app.domain import Item, clean, inspect
+
+DDL = """
+CREATE TABLE IF NOT EXISTS jobs(
+ id TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, digest TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS items(
+ id INTEGER PRIMARY KEY, job TEXT NOT NULL REFERENCES jobs(id), category TEXT NOT NULL, text TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'queued', version INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
+ model TEXT, raw TEXT, report TEXT, error TEXT, ms INTEGER);
+CREATE INDEX IF NOT EXISTS by_status ON items(status,id);
+CREATE INDEX IF NOT EXISTS by_job ON items(job,id);
+CREATE TABLE IF NOT EXISTS catalog(
+ item INTEGER PRIMARY KEY REFERENCES items(id), record TEXT NOT NULL, approved REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS events(
+ id INTEGER PRIMARY KEY,item INTEGER REFERENCES items(id), kind TEXT NOT NULL, detail TEXT NOT NULL, at REAL NOT NULL);
+"""
+
+
+class Conflict(Exception):
+    pass
+
+
+class Missing(Exception):
+    pass
+
+
+def dump(data):
+    return json.dumps(data, ensure_ascii=False, sort_keys=True)
+
+
+def require(row):
+    if row is None:
+        raise Missing("记录不存在")
+    return row
+
+
+def event(db, item, kind, detail):
+    db.execute(
+        "INSERT INTO events(item,kind,detail,at) VALUES (?,?,?,?)",
+        (item, kind, dump(detail), time.time()),
+    )
+
+
+class Store:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    @contextmanager
+    def connect(self, write=False):
+        db = sqlite3.connect(self.path, timeout=10)
+        db.row_factory = sqlite3.Row
+        try:
+            db.execute("PRAGMA foreign_keys=ON")
+            with db:
+                db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                yield db
+        finally:
+            db.close()
+
+    def start(self):
+        with self.connect() as db:
+            db.executescript("PRAGMA journal_mode=WAL;" + DDL)
+        with self.connect(True) as db:
+            for row in db.execute("SELECT id FROM items WHERE status='running'"):
+                event(db, row["id"], "interrupted", {})
+            db.execute(
+                "UPDATE items SET status='failed',error='上次进程中断，可重试',version=version+1 WHERE status='running'"
+            )
+
+    def submit(self, items, token):
+        digest = hashlib.sha256(dump([i.model_dump() for i in items]).encode()).hexdigest()
+        with self.connect(True) as db:
+            old = db.execute("SELECT id,digest FROM jobs WHERE token=?", (token,)).fetchone()
+            if old:
+                if old["digest"] != digest:
+                    raise Conflict("相同幂等键已用于其他资料")
+                return old["id"]
+            if (
+                db.execute(
+                    "SELECT count(*) FROM items WHERE status IN ('queued','running')"
+                ).fetchone()[0]
+                + len(items)
+                > 200
+            ):
+                raise Conflict("队列已满，请稍后重试")
+            job = uuid4().hex
+            db.execute("INSERT INTO jobs VALUES(?,?,?,?)", (job, token, digest, time.time()))
+            db.executemany(
+                "INSERT INTO items(job,category,text) VALUES(?,?,?)",
+                [(job, i.category, i.text) for i in items],
+            )
+            return job
+
+    def claim(self, model):
+        with self.connect(True) as db:
+            row = db.execute(
+                "SELECT * FROM items WHERE status='queued' ORDER BY id LIMIT 1"
+            ).fetchone()
+            if not row:
+                return None
+            db.execute(
+                """UPDATE items SET status='running',model=?,attempts=attempts+1,
+                version=version+1 WHERE id=?""",
+                (model, row["id"]),
+            )
+            return dict(row)
+
+    def process(self, predict, model):
+        row = self.claim(model)
+        if not row:
+            return False
+        start = time.perf_counter()
+        raw = report = error = None
+        item = Item(category=row["category"], text=row["text"])
+        try:
+            raw = predict(item)
+        except Exception:
+            error = "模型推理失败，请检查设备和权重后重试"
+        else:
+            try:
+                report = inspect(item, raw)
+            except ValueError as exc:
+                error = str(exc)
+        ms = round((time.perf_counter() - start) * 1000)
+        state = "failed" if error else "review"
+        with self.connect(True) as db:
+            db.execute(
+                """UPDATE items SET status=?,raw=?,report=?,error=?,ms=?,version=version+1 WHERE id=?""",
+                (state, raw, dump(report), error, ms, row["id"]),
+            )
+            event(db, row["id"], state, dict(model=model, raw=raw, error=error, ms=ms))
+        return True
+
+    def jobs(self):
+        with self.connect() as db:
+            return [
+                dict(r)
+                for r in db.execute("""SELECT j.id,j.created,count(*) total,
+                sum(status IN ('queued','running')) pending,sum(status='failed') failed,
+                sum(status='review') review,sum(status='approved') approved,sum(status='rejected') rejected
+                FROM jobs j JOIN items i ON j.id=i.job GROUP BY j.id ORDER BY created DESC LIMIT 100""")
+            ]
+
+    def get(self, job):
+        with self.connect() as db:
+            result = dict(
+                require(db.execute("SELECT id,created FROM jobs WHERE id=?", (job,)).fetchone())
+            )
+            rows = []
+            for r in db.execute(
+                """SELECT i.*,c.record FROM items i LEFT JOIN catalog c ON c.item=i.id
+                WHERE job=? ORDER BY i.id""",
+                (job,),
+            ):
+                row = dict(r)
+                for key in ("report", "record"):
+                    row[key] = json.loads(row[key] or "null")
+                row["source"] = clean(row["text"])
+                rows.append(row)
+            return dict(
+                result,
+                items=rows,
+                total=len(rows),
+                finished=sum(r["status"] not in ("queued", "running") for r in rows),
+            )
+
+    def history(self, item):
+        with self.connect() as db:
+            require(db.execute("SELECT id FROM items WHERE id=?", (item,)).fetchone())
+            return [
+                dict(r, detail=json.loads(r["detail"]))
+                for r in db.execute("SELECT * FROM events WHERE item=? ORDER BY id", (item,))
+            ]
+
+    def decide(self, item, version, action, fields, note):
+        with self.connect(True) as db:
+            row = require(db.execute("SELECT * FROM items WHERE id=?", (item,)).fetchone())
+            if row["version"] != version:
+                raise Conflict("记录已更新，请刷新")
+            if action == "retry":
+                if row["status"] != "failed" or row["attempts"] >= 3:
+                    raise Conflict("仅失败项可重试，最多执行三次")
+                if (
+                    db.execute(
+                        "SELECT count(*) FROM items WHERE status IN ('queued','running')"
+                    ).fetchone()[0]
+                    >= 200
+                ):
+                    raise Conflict("队列已满")
+                db.execute(
+                    "UPDATE items SET status='queued',version=version+1,raw=NULL,report=NULL,ms=NULL,error=NULL WHERE id=?",
+                    (item,),
+                )
+            else:
+                if row["status"] not in ("review", "failed"):
+                    raise Conflict("当前状态不能复核")
+                if action == "approve":
+                    checked = inspect(
+                        Item(category=row["category"], text=row["text"]), dump(fields)
+                    )
+                    if checked["issues"] or checked["required_missing"]:
+                        raise ValueError(
+                            "请核对原文和必填项 · "
+                            + "、".join(checked["issues"] + checked["required_missing"])
+                        )
+                    db.execute(
+                        "INSERT INTO catalog VALUES(?,?,?)",
+                        (item, dump(checked), time.time()),
+                    )
+                elif action != "reject" or not note.strip():
+                    raise ValueError("请填写退回原因")
+                db.execute(
+                    "UPDATE items SET status=?,version=version+1 WHERE id=?",
+                    ("approved" if action == "approve" else "rejected", item),
+                )
+            event(db, item, action, dict(fields=fields, note=note))
+            return row["job"]

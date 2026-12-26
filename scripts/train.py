@@ -2,9 +2,10 @@
 
 import argparse
 import json
-from pathlib import Path
 import random
 import time
+from pathlib import Path
+
 from app.domain import Item
 from app.inference import REPO, REV, answer, prefix, source
 from scripts.dataset import read
@@ -13,9 +14,7 @@ from scripts.dataset import read
 def encode(tok, row, limit):
     item = Item(category=row["category"], text=row["text"])
     context = tok.encode(prefix(tok, item), add_special_tokens=False)
-    target = tok.encode(answer(row["gold"]), add_special_tokens=False) + [
-        tok.eos_token_id
-    ]
+    target = tok.encode(answer(row["gold"]), add_special_tokens=False) + [tok.eos_token_id]
     if len(context) + len(target) > limit:
         raise ValueError(f"超长样本 {row['id']}，请检查长度，禁止截断标签")
     return context + target, [-100] * len(context) + target
@@ -23,8 +22,8 @@ def encode(tok, row, limit):
 
 def run(cfg, base, output):
     import torch
-    from transformers import AutoTokenizer, AutoModelForCausalLM, set_seed
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
 
     device = cfg["device"]
     quant = cfg["mode"] == "qlora"
@@ -32,9 +31,7 @@ def run(cfg, base, output):
         raise RuntimeError("QLoRA 配置需 CUDA 设备")
     set_seed(cfg["seed"])
     rng = random.Random(cfg["seed"])
-    dtype = (
-        torch.bfloat16 if quant and torch.cuda.is_bf16_supported() else torch.float16
-    )
+    dtype = torch.bfloat16 if quant and torch.cuda.is_bf16_supported() else torch.float16
     options = source(base)
     tok = AutoTokenizer.from_pretrained(base, **options)
     train, valid = (

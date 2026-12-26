@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+
 from app.domain import prompt, rules
 
 REPO = "Qwen/Qwen2.5-0.5B-Instruct"
@@ -15,9 +16,7 @@ def source(path):
 
 
 def prefix(tokenizer, item):
-    return tokenizer.apply_chat_template(
-        prompt(item), add_generation_prompt=True, tokenize=False
-    )
+    return tokenizer.apply_chat_template(prompt(item), add_generation_prompt=True, tokenize=False)
 
 
 class LocalModel:
@@ -43,9 +42,9 @@ class LocalModel:
     def __call__(self, item):
         import torch
 
-        ids = self.tok(
-            prefix(self.tok, item), add_special_tokens=False, return_tensors="pt"
-        ).to(self.device)
+        ids = self.tok(prefix(self.tok, item), add_special_tokens=False, return_tensors="pt").to(
+            self.device
+        )
         with torch.inference_mode():
             outputs = self.model.generate(
                 **ids,
