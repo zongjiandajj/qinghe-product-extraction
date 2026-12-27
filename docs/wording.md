@@ -1,0 +1,79 @@
+# 换一种训练措辞，抽取能力会变吗
+
+同一个 Qwen2.5-0.5B-Instruct 基座，两次从头训练 LoRA。在新的 30 条虚构商品资料上，按原文严格比较字段名与字段值，原措辞组 Micro-F1 为 **59.51%**，改写组为 **80.48%**。按每条资料分别算 F1，有 23 条提高、5 条持平、2 条下降。下降和未能解析的结果全部保留。
+
+[测试前冻结的设计、配置与数据版本](https://github.com/zongjiandajj/qinghe-product-extraction/commit/0b319e1) · [训练步骤](training.md#输入措辞对照实验) · [逐条金标](../data/unseen.jsonl) · [重算脚本](../app/wording.py)
+
+![本机对照训练的结果和两组原始错误](screens/wording.png)
+
+## 哪些条件保持一致
+
+两组均保留同一批 192 条训练目标、顺序、提示、随机种子和模型配置，均在 M1 Pro 上训练 192 步。改写组替换其中 144 条的输入文本，分别改成别名标签与短句。每 32 步使用原有 12 条验证集计算损失。两组各自按最低验证损失选检查点，实际用于推理的步数有所不同。输入长度也有变化，结果不能归为单一词语的因果效果。
+
+| 训练记录 | 最优步 | 最低验证 loss | 可训练参数 |
+|---|---:|---:|---:|
+| [原措辞组](results/wording/original/history.jsonl) | 96 | 0.10629 | 1,081,344 |
+| [改写组](results/wording/varied/history.jsonl) | 192 | 0.06712 | 1,081,344 |
+
+## 业务校验前的逐字段实测
+
+| 方案及原始响应 | 命中 / 预测 / 标注 | 精确率 | 召回率 | Micro-F1 | 合法 JSON | 合规且未填价 |
+|---|---:|---:|---:|---:|---:|---:|
+| [标签规则](results/wording-rules.json) | 67 / 70 / 174 | 95.71% | 38.51% | 54.92% | 30/30 | 5/6 |
+| [基座](results/wording-base.json) | 70 / 207 / 174 | 33.82% | 40.23% | 36.75% | 16/30 | 0/6 |
+| [原有 96 步 LoRA](results/wording-mps.json) | 97 / 152 / 174 | 63.82% | 55.75% | 59.51% | 27/30 | 1/6 |
+| [原措辞组](results/wording-original.json) | 97 / 152 / 174 | 63.82% | 55.75% | 59.51% | 27/30 | 1/6 |
+| [改写组](results/wording-varied.json) | 134 / 159 / 174 | 84.28% | 77.01% | 80.48% | 28/30 | 2/6 |
+
+- 原有适配器和原措辞组最佳检查点都来自第 96 步，这次分别加载，两份原始输出逐条一致。
+- Micro-F1 = 2 × 命中 / (预测 + 标注)。全组汇总计数后计算。无效 JSON 计零预测且承担全部漏召回。相较原措辞组，改写组总体提高 20.97 个百分点。按别名标签、自然文案、应省略售价分组，分别从 70.83%、47.69%、57.69% 变为 98.61%、59.54%、82.76%。
+- 最后一列只看应省略售价的 6 条。要求 JSON 对象符合类目 Schema 且不含价格键，其他字段仍可能错。改写组只有 2 条达到这个条件。不能用这组的总体字段 F1 推断价格安全性。
+- 两组都只跑了一个随机种子。同一作者构造测试情境和金标，每个细分类目只有一件样品，未做独立标注。该结果只描述这次离线实验。
+
+## 旧样本回归
+
+保留初版适配器，另用改写组最优检查点在 MPS 上重跑已有样本。前三行是业务校验前的字段 Micro-F1，最后一行要求同一商品的两份价格都答对，无效输出不能算作正确省略，其他字段另行分析。旧集已用于分析和设计，不能作独立盲测。
+
+| 已知样本 | 初版 LoRA | 改写组 |
+|---|---:|---:|
+| 模板留出集，12 条 | [95.92%](results/adapter.json) | [92.86%](results/wording/varied/test.json) |
+| 手写压力集，9 条 | [50.00%](results/challenge-adapter.json) | [73.79%](results/wording/varied/challenge.json) |
+| 同品改写，36 条 | [75.12%](results/forms-adapter.json) | [86.19%](results/wording/varied/forms.json) |
+| 售价对照，9 对，原始 / 校验 / 复核候选 | [0 / 1 / 4 对](results/pairs-adapter.json) | [3 / 5 / 5 对](results/wording/varied/pairs-adapter.json) |
+
+模板集退步 3.06 个百分点，且改写组复核候选仍有 4 对未通过。保留原部署配置，遇到缺价或冲突继续走人工核对。
+
+## 面试演示
+
+打开「模型对比 → 措辞实验」，点「下降」。U17 的原文尺码为 165/88A，改写组重复输出两个尺码键，严格解析拒绝整条。U18 把颜色当成品牌，又把尺码当成颜色，原文里确实都有这些字符串。核对原文片段只能检查出处，不能保证字段语义正确。点「应省略售价」查看 U10 中两个冲突的价格键。
+
+接口 GET /api/wording 使用五份归档，先核对样本 ID、类目、原文、分组与金标，再逐条重算和配对。下载的 JSON 保留所有测试商品。切换分组和升降只改变页面筛选范围，统计表始终基于全组。
+
+## 复现实验
+
+完成[两组训练](training.md#输入措辞对照实验)以及初版训练后执行。以下命令输出到本地 runs，仓库归档不变。
+
+```sh
+export HF_HUB_OFFLINE=1
+for variant in rules base mps original varied; do
+  case "$variant" in
+    rules|base) kind="$variant"; weights="" ;;
+    mps) kind=adapter; weights=runs/mps/best ;;
+    *) kind=adapter; weights="runs/wording/$variant/best" ;;
+  esac
+  python -m scripts.evaluate --kind "$kind" --base models/base --device mps \
+    --adapter "$weights" --split unseen --out "runs/check/wording-$variant.json"
+done
+for split in test challenge forms; do
+  python -m scripts.evaluate --kind adapter --base models/base --device mps --adapter runs/wording/varied/best --split "$split" --out "runs/check/varied/$split.json"
+done
+python -m scripts.price_pairs --kind adapter --device mps --adapter runs/wording/varied/best --out runs/check/varied
+python - <<'PY'
+from pathlib import Path
+from app.wording import report
+data = report(Path("runs/check"))
+print(data["tables"], data["movements"])
+PY
+```
+
+仅复核归档可运行 `python -m pytest -q tests/test_wording.py`。本地临时运行改写版可使用 `ENGINE=adapter DEVICE=mps BASE_MODEL=models/base ADAPTER=runs/wording/varied/best ./scripts/start.sh`。默认启动和原有权重保持原样。

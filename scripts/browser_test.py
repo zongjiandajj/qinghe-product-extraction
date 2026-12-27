@@ -189,6 +189,37 @@ def exercise(port, shots):
         with page.expect_download() as report:
             page.locator(".paired a").click()
         assert json.loads(report.value.path().read_text())["adapter"]["stable"] == 13
+        click("措辞实验 · 30 条")
+        expect(page.locator("#wording-stats tr")).to_have_count(5)
+        expect(page.locator("#wording-case option")).to_have_count(30)
+        expect(page.locator("#wording-example")).to_contain_text("风竹凉水杯")
+        page.set_viewport_size({"width": 1440, "height": 990})
+        expect(page.locator("#wording-stats")).to_contain_text("36.75%")
+        expect(page.locator("#wording-stats")).to_contain_text("80.48%")
+        capture("wording")
+        with page.expect_download() as archive:
+            page.locator(".wording a").click()
+        paired = json.loads(archive.value.path().read_text())
+        for kind in ("up", "same", "down"):
+            page.locator(f'[data-move="{kind}"]').click()
+            count = paired["movements"][kind]
+            expect(page.locator("#wording-case option")).to_have_count(count)
+            if count:
+                expected = next(r for r in paired["samples"] if r["movement"] == kind)
+                expect(page.locator("#wording-example")).to_contain_text(expected["text"])
+            else:
+                expect(page.locator("#wording-case")).to_be_disabled()
+        page.locator('[data-move="all"]').click()
+        page.select_option("#wording-group", "omit")
+        expect(page.locator("#wording-case option")).to_have_count(6)
+        page.select_option("#wording-case", "U30")
+        page.locator(".wording-pair summary").last.click()
+        expect(page.locator(".wording-pair pre").last).to_be_visible()
+        for width in (390, 320):
+            page.set_viewport_size({"width": width, "height": 844})
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+            if width == 390:
+                capture("wording-mobile")
         click("模板留出集 · 12 条")
         expect(page.locator("#metrics")).to_contain_text("95.92%")
         page.set_viewport_size({"width": 1440, "height": 990})

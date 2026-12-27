@@ -1,0 +1,25 @@
+{
+  "config": {
+    "mode": "lora",
+    "device": "mps",
+    "rank": 8,
+    "alpha": 16,
+    "lr": 0.00025,
+    "steps": 192,
+    "accumulate": 1,
+    "seed": 42,
+    "eval_every": 32,
+    "max_length": 640,
+    "targets": [
+      "q_proj",
+      "v_proj",
+      "k_proj",
+      "o_proj"
+    ],
+    "wording": "original"
+  },
+  "base": "models/base",
+  "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "trainable": 1081344,
+  "torch": "2.12.1"
+}

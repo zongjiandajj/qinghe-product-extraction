@@ -838,18 +838,95 @@ function productForms(data) {
   draw();
 }
 
+function wordingComparison(data) {
+  const labels = { rules:"标签规则", base:"Qwen 基座", mps:"初版 LoRA", original:"原措辞组", varied:"改写组" };
+  const groups = { all:"全部", alias:"别名标签", prose:"自然文案", omit:"应省略售价" };
+  const moves = {up:"提高", same:"持平", down:"下降"};
+  const pct = m => (200 * m.correct / (m.predicted + m.gold)).toFixed(2) + "%";
+  const rows = Object.entries(labels).map(([k,label]) => {
+    const group = data.tables[k], total = group.all;
+    return `<tr class="${["original","varied"].includes(k) ? "trained" : ""}">
+      <td>${label}</td><td data-label="全部"><b>${pct(total)}</b></td>
+      <td data-label="别名标签">${pct(group.alias)}</td><td data-label="自然文案">${pct(group.prose)}</td>
+      <td data-label="应省略售价">${pct(group.omit)}</td><td data-label="合规且未填价">${total.omitted} / ${group.omit.n}</td>
+      <td data-label="命中 / 预测 / 标注">${total.correct} / ${total.predicted} / ${total.gold}</td></tr>`;
+  }).join("");
+  $("metrics").innerHTML = `<section class="card paired wording">
+    <div class="row spread"><h2>改写训练文本后，新商品抽得更准吗？</h2>
+      <a href="/api/wording" download="wording.json">下载逐条结果 JSON ↓</a></div>
+    <p>两组从同一基座各训练 192 步，目标字段不变，分别按验证损失选择检查点。30 个新细分类目各 1 条虚构资料。表中百分比为业务校验前的字段级 Micro-F1。</p>
+    <div class="scroll"><table><thead><tr><th>方案</th><th>全部</th><th>别名标签</th><th>自然文案</th><th>应省略售价</th><th>合规且未填价</th><th>命中 / 预测 / 标注</th></tr></thead><tbody id="wording-stats">${rows}</tbody></table></div>
+    <p>原措辞组 → 改写组　·　按单条 F1 比较，持平也可能抽错。省略售价要求输出符合字段规范且没有价格键。</p>
+    <div id="wording-moves" class="row">
+      <button data-move="all" aria-pressed="true">全部 ${data.samples.length}</button>
+      ${Object.entries(moves).map(([k,name]) => `<button data-move="${k}" aria-pressed="false">${name} ${data.movements[k]}</button>`).join("")}
+    </div>
+    <div class="row">
+      <select aria-label="测试分组" id="wording-group">${Object.entries(groups).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
+      <select aria-label="测试商品" id="wording-case"></select>
+    </div>
+    <div id="wording-example" aria-live="polite"></div>
+  </section>`;
+  let movement = "all";
+  const group = $("wording-group"), item = $("wording-case");
+  function draw() {
+    const current = data.samples.find(s => s.id === item.value);
+    if (!current) {
+      $("wording-example").innerHTML = "<p>这一组没有符合条件的样本。</p>";
+      return;
+    }
+    const errorLabel = {missing:"漏填", extra:"多填", wrong:"错值"};
+    const detail = (key) => {
+      const output = current.outputs[key];
+      const errors = output.errors.map(e => {
+        const from = e.result === "extra" ? "∅" : esc(e.expected);
+        const to = e.result === "missing" ? "∅" : esc(JSON.stringify(e.actual));
+        return `<li>${errorLabel[e.result]} · ${esc(e.field)}　${from} → ${to}</li>`;
+      }).join("");
+      return `<article><strong>${labels[key]} · ${pct(output.metrics)}</strong>
+        ${output.issues.length ? `<p>${esc(output.issues.join("、"))}</p>` : ""}
+        ${errors ? `<ul>${errors}</ul>` : "<p>字段全部命中</p>"}
+        <details><summary>原始输出</summary><pre>${esc(output.raw)}</pre></details></article>`;
+    };
+    $("wording-example").innerHTML = `<div class="wording-source"><b>${esc(current.id)} · ${groups[current.group]} · ${moves[current.movement]}</b>
+      <p>${esc(current.text)}</p><details><summary>查看标注</summary><pre>${esc(JSON.stringify(current.gold,null,2))}</pre></details></div>
+      <div class="wording-pair">${detail("original")}${detail("varied")}</div>
+      <details><summary>对照标签规则、基座和初版 LoRA</summary>${detail("rules")}${detail("base")}${detail("mps")}</details>`;
+  }
+  function filter() {
+    const subset=data.samples.filter(s => (group.value==="all" || s.group===group.value) && (movement==="all" || s.movement===movement));
+    item.innerHTML = subset.map(s => `<option value="${esc(s.id)}">${esc(s.id)} · ${esc(s.gold["商品名称"])}</option>`).join("");
+    item.disabled = !subset.length;
+    draw();
+  }
+  $("wording-moves").onclick = e => {
+    const change = e.target.dataset.move;
+    if (!change) return;
+    movement=change;
+    for (const button of $("wording-moves").children)
+      button.setAttribute("aria-pressed", String(button.dataset.move===movement));
+    filter();
+  };
+  group.onchange = filter;
+  item.onchange = draw;
+  filter();
+}
+
+const splits = ["test","challenge","pairs","forms","wording"];
 let split = "test";
-for (const id of ["test", "challenge", "pairs", "forms"])
+for (const id of splits)
   $(id).onclick = guard(async () => {
     split = id;
     await benchmark();
   });
 async function benchmark() {
   const selected = split, visit = nonce;
-  const data = await api(selected === "forms" ? "forms" : selected === "pairs" ? "price-pairs" : "benchmarks?split=" + selected);
+  const paths = {forms:"forms", pairs:"price-pairs", wording:"wording"};
+  const data = await api(paths[selected] || "benchmarks?split=" + selected);
   if (split !== selected || visit !== nonce) return;
-  for (const id of ["test", "challenge", "pairs", "forms"])
+  for (const id of splits)
     $(id).classList.toggle("active", selected === id);
+  if (selected === "wording") return wordingComparison(data);
   if (selected === "forms") return productForms(data);
   if (selected === "pairs") return pricePairs(data);
   const rows = data.adapter.rows;
