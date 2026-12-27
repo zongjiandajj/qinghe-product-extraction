@@ -81,7 +81,9 @@ def test_paired_report_validates_rows_and_recomputes_archives(tmp_path):
         assert archives[mode]["settings"]["adapter"] == f"runs/wording/{mode}/best"
     changed = archives["varied"]["rows"]
     changed.reverse()
-    assert compare(archives) == result
+    assert (
+        dict(compare(archives), checkpoint="best", steps={"original": 96, "varied": 192}) == result
+    )
     changed[0]["text"] += "x"
     with pytest.raises(ValueError):
         compare(archives)
@@ -123,3 +125,48 @@ def test_varied_adapter_regression_archives():
             assert score(rows) == archived["metrics"]
             expected = read(split)
         assert [{k: r[k] for k in ("id", "category", "text", "gold")} for r in rows] == expected
+
+
+@pytest.mark.parametrize("mode, step", [("original", 192), ("varied", 96)])
+def test_fixed_steps_pair_identical_training_runs_and_frozen_inputs(tmp_path, mode, step):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from scripts.evaluate import score
+    from scripts.train import run
+
+    with pytest.raises(ValueError):
+        run({"steps": 192}, "unused", tmp_path, save_step=0)
+    root = Path("docs/results")
+    first = root / "wording" / mode
+    repeat = root / "matched" / mode
+    assert json.loads((repeat / "run.json").read_text()) == dict(
+        json.loads((first / "run.json").read_text()), save_step=step
+    )
+    assert (first / "best_step.txt").read_text() == (repeat / "best_step.txt").read_text()
+
+    def history(folder):
+        rows = [json.loads(line) for line in (folder / "history.jsonl").read_text().splitlines()]
+        return [(d["step"], d["loss"], d.get("val_loss")) for d in rows]
+
+    assert history(first) == history(repeat)
+    extra = json.loads((root / f"wording-{mode}-{step}.json").read_text())
+    assert extra["settings"]["adapter"] == f"runs/matched/{mode}/step-{step}"
+    assert score(extra["rows"]) == extra["metrics"]
+    with TestClient(create_app(tmp_path / "db", kind="rules")) as client:
+        assert client.get("/api/wording?checkpoint=128").status_code == 422
+        report = client.get(f"/api/wording?checkpoint={step}").raise_for_status().json()
+    assert report["steps"] == {"original": step, "varied": step}
+    assert sum(report["movements"].values()) == 30
+    for key in ("original", "varied"):
+        archive = extra if key == mode else json.loads((root / f"wording-{key}.json").read_text())
+        assert {s["id"]: s["outputs"][key]["raw"] for s in report["samples"]} == {
+            r["id"]: r["raw"] for r in archive["rows"]
+        }
+        assert report["tables"][key]["all"]["f1"] == archive["metrics"]["raw"]["f1"]
+
+
+def test_varied_predictions_through_review_worker():
+    from scripts.check_varied import check
+
+    assert check(False) == dict(unchanged=1, edited=0, manual=0, rejected=1, open=0)

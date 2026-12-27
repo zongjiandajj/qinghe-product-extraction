@@ -79,5 +79,18 @@ def compare(archives):
     )
 
 
-def report(root):
-    return compare({k: json.loads((root / f"wording-{k}.json").read_text()) for k in MODELS})
+def report(root, checkpoint="best"):
+    chosen = {
+        "best": {"original": 96, "varied": 192},
+        "96": {"original": 96, "varied": 96},
+        "192": {"original": 192, "varied": 192},
+    }
+    if checkpoint not in chosen:
+        raise ValueError("未知检查点")
+    names = {k: k for k in MODELS}
+    if checkpoint == "96":
+        names["varied"] = "varied-96"
+    if checkpoint == "192":
+        names["original"] = "original-192"
+    archives = {k: json.loads((root / f"wording-{v}.json").read_text()) for k, v in names.items()}
+    return dict(compare(archives), checkpoint=checkpoint, steps=chosen[checkpoint])

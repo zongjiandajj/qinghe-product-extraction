@@ -14,7 +14,7 @@
 | GET /api/items/{item}/events | 按写入顺序返回历史，含输出、耗时及复核说明 |
 | POST /api/items/{item}/decision | version 与 action 必传，approve 提交 fields，reject 指定 note，retry 仅用于 failed |
 | GET /api/jobs/{job}/export?format=csv | 仅批准项，format 可改为 json，默认 json |
-| GET /api/wording | [措辞实验](wording.md)的五组原始预测对照。tables 为各分组汇总，movements 统计升降，samples 含逐条金标、响应和错漏。只读取仓库归档 |
+| GET /api/wording?checkpoint=best | [措辞实验](wording.md)的五组原始预测对照。checkpoint 可取 best、96、192。默认按各自验证损失选优，steps 列出两组实际步数。tables 为各分组汇总，movements 统计升降，samples 含逐条金标、响应和错漏。只读取仓库归档 |
 | GET /api/benchmarks?split=challenge | 压力集归档，默认 test，未触发在线推理 |
 
 ## 可直接运行的一次请求

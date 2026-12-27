@@ -32,7 +32,10 @@ def training_rows(cfg):
     raise ValueError("未知训练输入版本")
 
 
-def run(cfg, base, output):
+def run(cfg, base, output, save_step=None):
+    if save_step is not None and not 1 <= save_step <= cfg["steps"]:
+        raise ValueError("额外检查点必须在训练步数范围内")
+
     import torch
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
@@ -90,6 +93,7 @@ def run(cfg, base, output):
                 revision=REV,
                 trainable=sum(p.numel() for p in params),
                 torch=torch.__version__,
+                **({"save_step": save_step} if save_step is not None else {}),
             ),
             indent=2,
         )
@@ -129,6 +133,8 @@ def run(cfg, base, output):
                     best = score
                     model.save_pretrained(output / "best", save_embedding_layers=False)
                     (output / "best_step.txt").write_text(str(step))
+            if step == save_step:
+                model.save_pretrained(output / f"step-{step}", save_embedding_layers=False)
             metrics["seconds"] = round(time.perf_counter() - start, 2)
             print(json.dumps(metrics), flush=True)
             print(json.dumps(metrics), file=log, flush=True)
@@ -139,5 +145,6 @@ if __name__ == "__main__":
     p.add_argument("--config", default="configs/cuda.json")
     p.add_argument("--base", default=REPO)
     p.add_argument("--output", required=True, type=Path)
+    p.add_argument("--save-step", type=int, help="额外保存指定步数的适配器，不改变验证集选优")
     args = p.parse_args()
-    run(json.loads(Path(args.config).read_text()), args.base, args.output)
+    run(json.loads(Path(args.config).read_text()), args.base, args.output, args.save_step)

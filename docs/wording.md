@@ -30,6 +30,40 @@
 - 最后一列只看应省略售价的 6 条。要求 JSON 对象符合类目 Schema 且不含价格键，其他字段仍可能错。改写组只有 2 条达到这个条件。不能用这组的总体字段 F1 推断价格安全性。
 - 两组都只跑了一个随机种子。同一作者构造测试情境和金标，每个细分类目只有一件样品，未做独立标注。该结果只描述这次离线实验。
 
+## 如果固定训练步数
+
+两组最低验证损失出现在不同的步数。为了检查差距是否只在两种检查点混用时出现，看到初次结果后，另从同一基座按原有两份配置复跑。除按验证损失选优外，额外保存原措辞组第 192 步和改写组第 96 步。以下均为同一组 30 条合成输入、174 个目标字段，差值根据取整前的指标计算。
+
+| 检查点选择 | 原措辞组 | 改写组 | 相差百分点 | 逐条提高 / 持平 / 下降 |
+|---|---:|---:|---:|---:|
+| 各自按验证损失选优 | 59.51% | 80.48% | +20.97 | 23 / 5 / 2 |
+| 都用 96 步 | 59.51% | [76.45%](results/wording-varied-96.json) | +16.94 | 23 / 5 / 2 |
+| 都用 192 步 | [56.28%](results/wording-original-192.json) | 80.48% | +24.20 | 23 / 4 / 3 |
+
+在这组数据上，改写组在两个固定步数都领先。原措辞组继续训练到第 192 步后，命中数从 97 增至 103，但总预测数从 152 增至 192，精确率下降。训练更久不保证抽取得更好。
+
+[原措辞复跑](results/matched/original/history.jsonl)和[改写复跑](results/matched/varied/history.jsonl)的逐步 loss 与首轮在归档精度内一致，最优适配器权重文件本机逐字节比较相同。复跑使用同一随机种子，不能当作独立重复实验，也没有增加测试样本。网页「检查点」可切换这三种比较，导出文件包含实际步数、逐条原始输出和错误。
+
+复跑命令如下，使用新的本地目录，保留第一次训练结果。
+
+```sh
+export HF_HUB_OFFLINE=1
+for variant in original varied; do
+  if [ "$variant" = original ]; then step=192; else step=96; fi
+  root="runs/matched/$variant"
+  python -m scripts.train --config "configs/$variant.json" --base models/base \
+    --output "$root" --save-step "$step"
+  python -m scripts.evaluate --kind adapter --base models/base --device mps \
+    --adapter "$root/step-$step" --split unseen --out "$root/predictions.json"
+done
+```
+
+## 从真实输出到复核和导出
+
+本机运行 `HF_HUB_OFFLINE=1 python -m scripts.check_varied --live`，在临时 SQLite 库中通过 FastAPI 测试客户端提交 U01 和 U17。后台线程实际加载本地 MPS 改写组最佳适配器，两条输出与归档逐字一致。复核前导出被拒绝。脚本批准 U01，退回重复尺码的 U17，导出文件只含 U01。操作由脚本模拟，未连接商家。不同设备或软件版本可能产生不同输出，脚本会报告差异。
+
+不带 `--live` 时使用归档响应回放相同的复核流程，适合在无模型环境下验证。需要安装开发测试依赖。
+
 ## 旧样本回归
 
 保留初版适配器，另用改写组最优检查点在 MPS 上重跑已有样本。前三行是业务校验前的字段 Micro-F1，最后一行要求同一商品的两份价格都答对，无效输出不能算作正确省略，其他字段另行分析。旧集已用于分析和设计，不能作独立盲测。

@@ -197,6 +197,24 @@ def exercise(port, shots):
         expect(page.locator("#wording-stats")).to_contain_text("36.75%")
         expect(page.locator("#wording-stats")).to_contain_text("80.48%")
         capture("wording")
+        for point, steps in (
+            ("192", "192 步 → 改写组 192 步"),
+            ("96", "96 步 → 改写组 96 步"),
+            ("best", "96 步 → 改写组 192 步"),
+        ):
+            page.select_option("#wording-point", point)
+            expect(page.locator("#wording-steps")).to_contain_text(steps)
+            if point == "192":
+                expect(page.locator("#wording-stats")).to_contain_text("56.28%")
+            with page.expect_download() as fixed:
+                page.locator(".wording a").click()
+            contents = json.loads(fixed.value.path().read_text())
+            assert contents["checkpoint"] == point
+            if point != "best":
+                assert set(contents["steps"].values()) == {int(point)}
+            expect(page.locator('[data-move="down"]')).to_contain_text(
+                str(contents["movements"]["down"])
+            )
         with page.expect_download() as archive:
             page.locator(".wording a").click()
         paired = json.loads(archive.value.path().read_text())

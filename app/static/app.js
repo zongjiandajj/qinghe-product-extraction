@@ -853,8 +853,17 @@ function wordingComparison(data) {
   }).join("");
   $("metrics").innerHTML = `<section class="card paired wording">
     <div class="row spread"><h2>改写训练文本后，新商品抽得更准吗？</h2>
-      <a href="/api/wording" download="wording.json">下载逐条结果 JSON ↓</a></div>
-    <p>两组从同一基座各训练 192 步，目标字段不变，分别按验证损失选择检查点。30 个新细分类目各 1 条虚构资料。表中百分比为业务校验前的字段级 Micro-F1。</p>
+      <a href="/api/wording?checkpoint=${data.checkpoint}" download="wording-${data.checkpoint}.json">下载逐条结果 JSON ↓</a></div>
+    <div class="row">
+      <label for="wording-point">检查点</label>
+      <select id="wording-point">
+        <option value="best">分别按验证损失选优</option>
+        <option value="96">同时取第 96 步</option>
+        <option value="192">同时取第 192 步</option>
+      </select>
+      <strong id="wording-steps">原措辞组 ${data.steps.original} 步 → 改写组 ${data.steps.varied} 步</strong>
+    </div>
+    <p>两组从同一基座各训练 192 步，目标字段不变。固定步数为后续复跑对照。30 个新细分类目各 1 条虚构资料。表中百分比为业务校验前的字段级 Micro-F1。</p>
     <div class="scroll"><table><thead><tr><th>方案</th><th>全部</th><th>别名标签</th><th>自然文案</th><th>应省略售价</th><th>合规且未填价</th><th>命中 / 预测 / 标注</th></tr></thead><tbody id="wording-stats">${rows}</tbody></table></div>
     <p>原措辞组 → 改写组　·　按单条 F1 比较，持平也可能抽错。省略售价要求输出符合字段规范且没有价格键。</p>
     <div id="wording-moves" class="row">
@@ -868,6 +877,17 @@ function wordingComparison(data) {
     <div id="wording-example" aria-live="polite"></div>
   </section>`;
   let movement = "all";
+  const point = $("wording-point");
+  point.value = data.checkpoint;
+  point.onchange = guard(async () => {
+    point.disabled = true;
+    try {
+      await benchmark(point.value);
+    } finally {
+      point.value = data.checkpoint;
+      point.disabled = false;
+    }
+  });
   const group = $("wording-group"), item = $("wording-case");
   function draw() {
     const current = data.samples.find(s => s.id === item.value);
@@ -919,11 +939,13 @@ for (const id of splits)
     split = id;
     await benchmark();
   });
-async function benchmark() {
+let benchmarkRequest = 0;
+async function benchmark(checkpoint = "best") {
+  const request = ++benchmarkRequest;
   const selected = split, visit = nonce;
-  const paths = {forms:"forms", pairs:"price-pairs", wording:"wording"};
+  const paths = {forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
   const data = await api(paths[selected] || "benchmarks?split=" + selected);
-  if (split !== selected || visit !== nonce) return;
+  if (request !== benchmarkRequest || split !== selected || visit !== nonce) return;
   for (const id of splits)
     $(id).classList.toggle("active", selected === id);
   if (selected === "wording") return wordingComparison(data);

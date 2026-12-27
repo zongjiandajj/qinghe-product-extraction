@@ -119,8 +119,8 @@ def create_app(path=None, predict=None, kind=None):
         }
 
     @api.get("/api/wording")
-    def wording():
-        return wording_report(ROOT / "docs/results")
+    def wording(checkpoint: Literal["best", "96", "192"] = "best"):
+        return wording_report(ROOT / "docs/results", checkpoint)
 
     @api.get("/api/forms")
     def forms():
