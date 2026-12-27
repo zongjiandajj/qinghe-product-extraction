@@ -63,3 +63,22 @@ ENGINE=adapter DEVICE="$DEVICE" BASE_MODEL=models/base ADAPTER="$RUN/best" ./scr
 ```
 
 使用 GPU 实验产物时，将上述 DEVICE 换成 cuda、RUN 换成 runs/cuda。推理阶段分别加载相同精度基座和基座加 PEFT 适配器，CUDA 推理也加载 FP16 基座，4 位只用于该训练方案。基座与适配器均为贪心解码，最多 256 个新 token，不套用规则补字段。记录包含输入、金标、原始回复、单条毫秒数和聚合指标。Web 的对比页展示仓库内固定记录，重新评测默认另存，避免混淆。
+
+## 输入措辞对照实验
+
+原适配器保留在 runs/mps，不覆盖旧的 96 步实验。新实验只考察更换部分训练输入措辞的影响。下列设计和测试文件先于推理结果提交。
+
+- [对照组](../configs/original.json)沿用原来的 192 条训练文本。[改写组](../configs/varied.json)通过[确定性改写](../scripts/wording.py)保留 48 条，替换 72 条为别名标签，72 条为短句。训练样本次序、类目、每条目标 JSON 和训练步数一致。改写会改变输入长度，不能认为两组消耗的 token 数相同。
+- 两组都从原始基座开始，种子 42，LoRA rank 8，每步一条，训练 192 步，每 32 步在同一组 12 条验证资料上计算平均 loss，分别保留最低点。训练和验证不读新测试集。
+- [测试输入和标注](../data/unseen.jsonl)包括 30 个新的具体品类，每个上架类目 10 条。按别名标签 12 条、自然文案 12 条和不应抽取售价 6 条分组。最后一组包括定金、原价、价格冲突、区间和外币。全部为人工设计的虚构情境，单一标注来源，无外部盲审。
+- 主要指标为 30 条原始输出的严格键值 Micro-F1，按组分别看漏填和多填。另列标签规则、未微调基座和已有 96 步适配器作为参考。拒绝将无效 JSON 当作正确省略售价。各组只运行一次种子，保留下降项。
+
+在已准备本地权重的 Mac 仓库根目录执行。输出目录需为新目录，防止覆盖。
+
+```sh
+export HF_HUB_OFFLINE=1
+for variant in original varied; do
+  python -m scripts.train --config "configs/$variant.json" \
+    --base models/base --output "runs/wording/$variant"
+done
+```

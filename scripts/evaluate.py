@@ -100,6 +100,8 @@ if __name__ == "__main__":
     p.add_argument("--base", default=REPO)
     p.add_argument("--adapter", default="")
     p.add_argument("--device", default="cpu")
-    p.add_argument("--split", choices=["validation", "test", "challenge", "forms"], default="test")
+    p.add_argument(
+        "--split", choices=["validation", "test", "challenge", "forms", "unseen"], default="test"
+    )
     p.add_argument("--out", required=True, type=Path)
     evaluate(p.parse_args())

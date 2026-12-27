@@ -20,6 +20,18 @@ def encode(tok, row, limit):
     return context + target, [-100] * len(context) + target
 
 
+def training_rows(cfg):
+    from scripts.wording import rephrase
+
+    rows = read("train")
+    variant = cfg.get("wording", "original")
+    if variant == "original":
+        return rows
+    if variant == "varied":
+        return [rephrase(r) for r in rows]
+    raise ValueError("未知训练输入版本")
+
+
 def run(cfg, base, output):
     import torch
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
@@ -35,8 +47,8 @@ def run(cfg, base, output):
     options = source(base)
     tok = AutoTokenizer.from_pretrained(base, **options)
     train, valid = (
-        [encode(tok, r, cfg["max_length"]) for r in read(split)]
-        for split in ("train", "validation")
+        [encode(tok, r, cfg["max_length"]) for r in rows]
+        for rows in (training_rows(cfg), read("validation"))
     )
     if quant:
         from transformers import BitsAndBytesConfig
