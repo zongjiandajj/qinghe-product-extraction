@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.domain import Item, clean, inspect, review_candidates
+from app.inference import Hybrid
 
 DDL = """
 CREATE TABLE IF NOT EXISTS jobs(
@@ -148,6 +149,7 @@ class Store:
             return dict(row)
 
     def process(self, predict, model):
+        configured = model
         row = self.claim(model)
         if not row:
             return False
@@ -155,6 +157,8 @@ class Store:
         raw = report = error = None
         item = Item(category=row["category"], text=row["text"])
         try:
+            if isinstance(predict, Hybrid):
+                model, predict = predict.select(item)
             output = predict(item)
         except Exception:
             error = "模型推理失败，请检查设备和权重后重试"
@@ -172,13 +176,15 @@ class Store:
         with self.connect(True) as db:
             # claim() returns the pre-claim row and advances its version once.
             saved = db.execute(
-                """UPDATE items SET status=?,raw=?,report=?,error=?,ms=?,version=version+1
+                """UPDATE items SET status=?,raw=?,report=?,error=?,ms=?,model=?,version=version+1
                    WHERE id=? AND status='running' AND version=?""",
-                (state, raw, dump(report), error, ms, row["id"], row["version"] + 1),
+                (state, raw, dump(report), error, ms, model, row["id"], row["version"] + 1),
             )
             if not saved.rowcount:
                 return True  # A newer attempt or a recovered decision owns this item.
             detail = dict(model=model, raw=raw, error=error, ms=ms)
+            if configured == "hybrid":
+                detail["engine"] = configured
             if report and report.get("aliases"):
                 detail["aliases"] = report["aliases"]
             event(db, row["id"], state, detail)

@@ -57,7 +57,7 @@ def compare(rows):
 def report(root):
     results = {}
     reference = None
-    for name in ("rules", "base", "adapter"):
+    for name in ("rules", "base", "adapter", "hybrid"):
         saved = json.loads((root / f"forms-{name}.json").read_text())
         snapshot = {r["id"]: (r["text"], r["gold"], r["category"]) for r in saved["rows"]}
         if reference is not None and reference != snapshot:

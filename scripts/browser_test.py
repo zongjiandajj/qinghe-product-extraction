@@ -150,6 +150,11 @@ def exercise(port, shots):
         expect(page.locator("#form-details article")).to_have_count(3)
         expect(page.locator("#form-details")).to_contain_text("海栈手冲壶")
         capture("forms")
+        page.select_option("#form-model", "hybrid")
+        expect(page.locator("#form-details small")).to_have_text(
+            ["分流至标签规则", "分流至标签规则", "分流至Qwen2.5 + LoRA"]
+        )
+        capture("forms-hybrid")
         page.select_option("#form-model", "rules")
         page.select_option("#form-choice", "11")
         expect(page.locator("#form-stable")).to_contain_text("均命中　无")

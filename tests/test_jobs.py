@@ -359,3 +359,27 @@ def test_price_range_is_blocked_at_every_review_boundary(client):
         assert decision(client, row, fields=fields).status_code == 422
     assert client.get(f"/api/jobs/{job}/export").status_code == 409
     assert decision(client, row, "reject", note="请确认本款唯一售价").is_success
+
+
+def test_hybrid_worker_uses_actual_route_and_rechecks_evidence(tmp_path):
+    from app.inference import Hybrid
+
+    calls = []
+
+    def predict(item):
+        calls.append(item.text)
+        raise RuntimeError("device")
+
+    mixed = dict(examples[0], text=examples[0]["text"] + "；备注：仅供展示")
+    with TestClient(create_app(tmp_path / "hybrid.db", Hybrid(predict), "hybrid")) as c:
+        job = submit(c, [examples[0], mixed])
+        a, b = wait(c, job)
+        assert calls == [mixed["text"]]
+        assert (a["model"], a["status"]) == ("rules", "review")
+        assert (b["model"], b["status"]) == ("adapter", "failed")
+        for row in (a, b):
+            event = c.get(f"/api/items/{row['id']}/events").json()[-1]["detail"]
+            assert event["engine"] == "hybrid" and event["model"] == row["model"]
+        assert c.get(f"/api/jobs/{job}/export").status_code == 409
+        assert decision(c, a, fields={**quotes(a), "价格": "88元"}).status_code == 422
+        assert decision(c, a, fields=quotes(a)).is_success

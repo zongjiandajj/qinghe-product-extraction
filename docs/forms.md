@@ -31,7 +31,7 @@ LoRA 命中 154 个字段，预测 194 个，金标 216 个。Precision 为 79.3
 
 ```sh
 export HF_HUB_OFFLINE=1
-for kind in rules base adapter; do
+for kind in rules base adapter hybrid; do
   python -m scripts.evaluate --kind "$kind" --device mps --split forms \
     --base models/base --adapter runs/mps/best --out "runs/check/forms-$kind.json"
 done
@@ -43,6 +43,34 @@ for name, entry in report(Path("runs/check")).items():
 PY
 ```
 
-只有 adapter 加载适配器。运行 `python -m pytest tests/test_forms.py` 会重算仓库归档，核对三路输入和标注，离线验证各组分数。
+adapter 和 hybrid 加载适配器。运行 `python -m pytest tests/test_forms.py` 会重算仓库归档，核对三路输入和标注，离线验证各组分数。
 
 [手机端核对样例](screens/forms-mobile.png)
+
+## 根据输入决定是否调用模型
+
+上述三组推理结果暴露了两种互补的错误。规则认得“售价”，但很难处理“能装650mL”。LoRA 能从完整句子中摘录部分字段，却可能直接输出非标准键“售价”。因此增加了可选的 [Hybrid 分流](../app/inference.py)。下表是看过原实验后对同一批样本的复测，包含校验规则的贡献，不能当作新的模型分数或独立盲测。
+
+| 虚构资料 | 走规则 / 调用 LoRA | 命中 / 预测 / 标注 | 纯 LoRA F1 | 分流后 F1 |
+|---|---:|---:|---:|---:|
+| [同品改写](results/forms-hybrid.json) | 24 / 12 | 168 / 196 / 216 | 75.12% | 81.55% |
+| [模板留出](results/test-hybrid.json) | 0 / 12 | 94 / 95 / 101 | 95.92% | 95.92% |
+| [手写压力](results/challenge-hybrid.json) | 1 / 8 | 23 / 37 / 47 | 50.00% | 54.76% |
+
+同品改写的两类标签样本全部走规则。三种写法均命中的字段从 13/72 增至 24/72，整件全对仍为 0/12。手写文案仍走模型，原始 F1 仍是 38.71%。从 36 次模型调用降到 12 次取决于这批输入的格式分布。模板留出集包含原价等额外信息或自然语言，全部交给模型。压力集只分流了 C05。
+
+![在同品改写中查看每条路径](screens/forms-hybrid.png)
+
+- 程序先检查每段是否能按标签拆分、字段是否唯一、在类目内，且必填项、价格和原文校验均通过。使用换行、分号、句号或竖线分段，含多余冒号或逗号等混合内容会交给模型。程序无法识别所有混入字段值的语句，仍需人工核对。
+- 路由只看当前原文和类目，不读取金标、样本编号、文件名或其他引擎的成绩。两条路径都经过候选校验和人工批准。模型失败会保留错误供复核。后台服务仍在启动时加载权重，节省的是部分生成调用。
+- 本地启动与复现如下。工作台顶部显示分流模式，单品原文下方及处理记录显示实际执行路径。[查看真实模型联调截图](screens/hybrid-live.png)
+
+```sh
+export HF_HUB_OFFLINE=1
+for split in forms test challenge; do
+  python -m scripts.evaluate --kind hybrid --split "$split" --base models/base \
+    --adapter runs/mps/best --device mps --out "runs/check/$split-hybrid.json"
+done
+python -m scripts.adapter_walk --mode hybrid
+ENGINE=hybrid DEVICE=mps BASE_MODEL=models/base ADAPTER=runs/mps/best ./scripts/start.sh
+```

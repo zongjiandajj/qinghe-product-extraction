@@ -19,6 +19,7 @@ const names = {
   rules: "标签规则",
   base: "Qwen2.5 基座",
   adapter: "Qwen2.5 + LoRA",
+  hybrid: "规则分流 + LoRA",
 };
 let cfg,
   job,
@@ -467,6 +468,7 @@ function render() {
               interrupted: "中断",
             }[a.kind] +
             " " +
+            (a.detail.engine === "hybrid" ? "分流至" + names[a.detail.model] + "　" : "") +
             (a.detail.note || a.detail.error || aliasNote(a.detail.aliases)) +
             (a.detail.changes?.length ? "\n" + changeSummary(a.detail.changes) : ""),
         )
@@ -736,7 +738,7 @@ function productForms(data) {
         <h2>同一件商品，换个写法还能抽对吗？</h2>
         <a href="/api/forms" download="forms.json">下载对照 JSON ↓</a>
       </div>
-      <p>12 件虚构商品，每件 3 种写法，标注不变。前四列为原始输出的字段级 F1，整体按全部字段汇总。向右滑动可查看三种写法都抽对的字段数及整件全对数。</p>
+      <p>12 件虚构商品，每件 3 种写法，标注不变。各列按原始输出计算字段级 F1。稳定命中指同一字段在三种写法下都抽对。分流方案依据本组结果设计，属于同组复测。</p>
       <div class="scroll"><table><thead><tr><th>推理方式</th><th>整体</th>
         ${kinds.map(k => `<th>${labels[k]}</th>`).join("")}<th>稳定命中字段</th><th>整件全对</th>
       </tr></thead><tbody id="form-stats">${rows}</tbody></table></div>
@@ -760,9 +762,9 @@ function productForms(data) {
     $("form-details").innerHTML = kinds.map(k => {
       const row = product.cases[k];
       const errors = row.details.filter(d => d.result !== "correct");
-      return `<article><h3>${labels[k]}</h3><p>${esc(row.text)}</p>
+      return `<article><h3>${labels[k]}</h3>${row.route ? "<small>分流至" + names[row.route] + "</small>" : ""}<p>${esc(row.text)}</p>
         <b>${row.exact ? "全部命中" : esc(row.issues.join("、")) || "字段差异"}</b>
-        ${errors.map(d => `<p>${description[d.result]} · ${esc(d.field)}　${esc(d.expected ?? "∅")} → ${esc(JSON.stringify(d.actual) ?? "∅")}</p>`).join("")}
+        ${errors.map(d => `<p>${description[d.result]} · ${esc(d.field)}　${esc(d.expected ?? "∅")} → ${d.result === "missing" ? "∅" : esc(JSON.stringify(d.actual))}</p>`).join("")}
         <details><summary>标注与原始输出</summary><pre>${esc(JSON.stringify(row.gold,null,2))}</pre><pre>${esc(row.raw)}</pre></details>
       </article>`;
     }).join("");

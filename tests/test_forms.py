@@ -17,7 +17,7 @@ def test_forms_replay(tmp_path):
     with TestClient(create_app(tmp_path / "db", kind="rules")) as client:
         data = client.get("/api/forms").json()
         assert client.get("/api/jobs").json() == []
-    for model in ("rules", "base", "adapter"):
+    for model in ("rules", "base", "adapter", "hybrid"):
         result = data[model]
         saved = json.loads(Path(f"docs/results/forms-{model}.json").read_text())
         assert [
@@ -61,3 +61,46 @@ def test_mismatched_input_rejected(tmp_path):
     (tmp_path / "forms-base.json").write_text(json.dumps(data))
     with pytest.raises(ValueError, match="相同样本"):
         report(tmp_path)
+
+
+@pytest.mark.parametrize("split", ["test", "challenge", "forms"])
+def test_hybrid_archives_match_recomputed_routes(split):
+    from app.domain import Item, rules
+    from app.inference import Hybrid
+
+    saved = json.loads(Path(f"docs/results/{split}-hybrid.json").read_text())
+    assert score(saved["rows"]) == saved["metrics"]
+    assert len(saved["rows"]) == len(read(split))
+    for source, entry in zip(read(split), saved["rows"], strict=True):
+        assert all(source[k] == entry[k] for k in source)
+        item = Item(category=source["category"], text=source["text"])
+        route, _ = Hybrid(None).select(item)
+        assert route == entry["route"]
+        if route == "rules":
+            assert entry["raw"] == rules(item)
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "；自由补充",
+        "；售价：88元",
+        "；原价：599元",
+        "；品牌：未知",
+        "；品牌：甲；品牌：甲",
+        "；备注：新",
+        "；材质：钢，颜色红",
+        "；材质：钢:红",
+        "；颜色：" + "蓝" * 181,
+    ],
+)
+def test_incomplete_or_ambiguous_tags_use_adapter(suffix):
+    from app.domain import Item
+    from app.inference import Hybrid
+
+    text = "品名：青杯；类别：水杯；容量：500ml；售价：88元"
+    infer = Hybrid(lambda _: "adapter")
+    assert infer(Item(category="杯壶", text=text + suffix)) == "adapter"
+    assert infer(Item(category="杯壶", text=text.split("；售价")[0])) == "adapter"
+    assert infer(Item(category="杯壶", text=text + "起")) == "adapter"
+    assert json.loads(infer(Item(category="杯壶", text=text)))["价格"] == "88元"

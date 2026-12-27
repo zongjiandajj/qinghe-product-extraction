@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from app.domain import Item, clean, inspect, parse
-from app.inference import REPO, engine
+from app.inference import REPO, Hybrid, engine
 from scripts.dataset import read
 
 
@@ -71,7 +71,11 @@ def predict_rows(rows, predict):
     for row in rows:
         item = Item(category=row["category"], text=row["text"])
         start = time.perf_counter()
-        row["raw"] = predict(item)
+        if isinstance(predict, Hybrid):
+            row["route"], run = predict.select(item)
+            row["raw"] = run(item)
+        else:
+            row["raw"] = predict(item)
         row["ms"] = round((time.perf_counter() - start) * 1000, 2)
         print(row["id"], row["ms"], flush=True)
     return rows
@@ -92,7 +96,7 @@ def evaluate(args):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--kind", choices=["base", "rules", "adapter"], required=True)
+    p.add_argument("--kind", choices=["base", "rules", "adapter", "hybrid"], required=True)
     p.add_argument("--base", default=REPO)
     p.add_argument("--adapter", default="")
     p.add_argument("--device", default="cpu")
