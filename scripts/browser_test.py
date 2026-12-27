@@ -145,6 +145,21 @@ def exercise(port, shots):
         with page.expect_download() as archive:
             page.locator(".paired a").click()
         assert json.loads(archive.value.path().read_text())["adapter"]["review"]["correct"] == 4
+        click("同品改写 · 12 组")
+        expect(page.locator("#form-stats")).to_contain_text("75.12%")
+        expect(page.locator("#form-details article")).to_have_count(3)
+        expect(page.locator("#form-details")).to_contain_text("海栈手冲壶")
+        capture("forms")
+        page.select_option("#form-model", "rules")
+        page.select_option("#form-choice", "11")
+        expect(page.locator("#form-stable")).to_contain_text("均命中　无")
+        expect(page.locator("#form-details")).to_contain_text("岸桥显示器")
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.locator("#form-details summary").last.click()
+        capture("forms-mobile")
+        with page.expect_download() as report:
+            page.locator(".paired a").click()
+        assert json.loads(report.value.path().read_text())["adapter"]["stable"] == 13
         click("模板留出集 · 12 条")
         expect(page.locator("#metrics")).to_contain_text("95.92%")
         page.set_viewport_size({"width": 1440, "height": 990})

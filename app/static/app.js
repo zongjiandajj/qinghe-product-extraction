@@ -722,18 +722,68 @@ function pricePairs(data) {
   draw();
 }
 
+function productForms(data) {
+  const labels = {standard:"标准标签", alias:"别名标签", copy:"手写文案"};
+  const kinds = Object.keys(labels);
+  const pct = (x) => (x * 100).toFixed(2) + "%";
+  const rows = Object.entries(data).map(([model, r]) =>
+    `<tr><td>${names[model]}</td><td><b>${pct(r.total.f1)}</b></td>
+     ${kinds.map(k => `<td>${pct(r.by_form[k].f1)}</td>`).join("")}
+     <td>${r.stable} / ${r.fields}</td><td>${r.exact} / ${r.products.length}</td></tr>`).join("");
+  $("metrics").innerHTML = `
+    <section class="card paired">
+      <div class="row spread">
+        <h2>同一件商品，换个写法还能抽对吗？</h2>
+        <a href="/api/forms" download="forms.json">下载对照 JSON ↓</a>
+      </div>
+      <p>12 件虚构商品，每件 3 种写法，标注不变。前四列为原始输出的字段级 F1，整体按全部字段汇总。向右滑动可查看三种写法都抽对的字段数及整件全对数。</p>
+      <div class="scroll"><table><thead><tr><th>推理方式</th><th>整体</th>
+        ${kinds.map(k => `<th>${labels[k]}</th>`).join("")}<th>稳定命中字段</th><th>整件全对</th>
+      </tr></thead><tbody id="form-stats">${rows}</tbody></table></div>
+      <div class="row spread">
+        <select id="form-choice" aria-label="选择改写商品">
+          ${data.rules.products.map((p,i) => `<option value="${i}">${esc(p.id)} · ${esc(p.cases.standard.gold["商品名称"])}</option>`).join("")}
+        </select>
+        <select id="form-model" aria-label="选择改写模型">
+          ${Object.keys(data).map(k => `<option value="${k}">${names[k]}</option>`).join("")}
+        </select>
+      </div>
+      <div id="form-stable" class="notice"></div>
+      <div id="form-details"></div>
+    </section>`;
+  const model = $("form-model"), choice = $("form-choice");
+  model.value = "adapter";
+  function draw() {
+    const product = data[model.value].products[choice.value];
+    $("form-stable").textContent = "三种写法均命中　" + (product.stable.join("、") || "无");
+    const description = {missing:"漏填", extra:"多填", wrong:"错值"};
+    $("form-details").innerHTML = kinds.map(k => {
+      const row = product.cases[k];
+      const errors = row.details.filter(d => d.result !== "correct");
+      return `<article><h3>${labels[k]}</h3><p>${esc(row.text)}</p>
+        <b>${row.exact ? "全部命中" : esc(row.issues.join("、")) || "字段差异"}</b>
+        ${errors.map(d => `<p>${description[d.result]} · ${esc(d.field)}　${esc(d.expected ?? "∅")} → ${esc(JSON.stringify(d.actual) ?? "∅")}</p>`).join("")}
+        <details><summary>标注与原始输出</summary><pre>${esc(JSON.stringify(row.gold,null,2))}</pre><pre>${esc(row.raw)}</pre></details>
+      </article>`;
+    }).join("");
+  }
+  model.onchange = choice.onchange = draw;
+  draw();
+}
+
 let split = "test";
-for (const id of ["test", "challenge", "pairs"])
+for (const id of ["test", "challenge", "pairs", "forms"])
   $(id).onclick = guard(async () => {
     split = id;
     await benchmark();
   });
 async function benchmark() {
   const selected = split, visit = nonce;
-  const data = await api(selected === "pairs" ? "price-pairs" : "benchmarks?split=" + selected);
+  const data = await api(selected === "forms" ? "forms" : selected === "pairs" ? "price-pairs" : "benchmarks?split=" + selected);
   if (split !== selected || visit !== nonce) return;
-  for (const id of ["test", "challenge", "pairs"])
+  for (const id of ["test", "challenge", "pairs", "forms"])
     $(id).classList.toggle("active", selected === id);
+  if (selected === "forms") return productForms(data);
   if (selected === "pairs") return pricePairs(data);
   const rows = data.adapter.rows;
   const pct = (x) => (x * 100).toFixed(2) + "%";

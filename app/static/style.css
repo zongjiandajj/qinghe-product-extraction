@@ -692,3 +692,9 @@ th {
   #job-search #job-query { grid-column:1 / -1; max-width:none; }
   #job-search button { grid-row:2; padding:8px 12px; }
 }
+#form-details { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr)); }
+#form-details article { border:1px solid var(--line); padding:16px; border-radius:10px; overflow-wrap:anywhere; min-width:0; }
+#form-details article p { margin:6px 0 12px; color:#465852; }
+#form-details h3 { margin:0 0 12px; }
+#form-details article b { color:var(--green); }
+#form-stable { background:#e3f4eb; color:var(--green); }
