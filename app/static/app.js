@@ -446,7 +446,7 @@ function render() {
     '</pre></details><details id="audit"><summary>处理记录</summary><pre id="events"></pre></details>';
   if (report?.conflicts?.价格?.length) {
     $("source").querySelector(".legend").textContent =
-      "绿色为已匹配字段，橙色下划线标出冲突售价。请退回核实。";
+      "绿色为已匹配字段，橙色下划线标出冲突或非固定售价。请退回核实。";
   }
   highlight(r);
   $("audit").ontoggle = guard(async (e) => {

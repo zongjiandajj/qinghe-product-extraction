@@ -31,10 +31,15 @@ ALIASES = {
 }
 UNKNOWN = {"未知", "无", "暂无", "待定", "未提供", "不详", "null", "-", "待确认"}
 MONEY = r"(?:(?:人民币|[¥￥])[ \t]*)?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?(?:[ \t]*(?:元|CNY))?"
-SALE = re.compile(rf"(?:售价|现价|价格|到手价|报价)[ :为是]*({MONEY})(?!\d|[.,]\d|美元|折|%)")
+SALE = re.compile(
+    rf"(?:售价|现价|价格|到手价|报价|单价|成交价|券后价)[ :为是]*({MONEY})(?!\d|[.,]\d)"
+)
 NON_SALE = re.compile(
-    r"(?:原价|划线价|运费|邮费|定金|尾款|赠品|建议零售价|美元|\$|非|不是|并非)"
-    r"(?:售价|现价|价格|到手价|报价)?[ :为是]*(?:(?:人民币|¥) *)?$"
+    r"(?:原价|划线价|运费|邮费|订金|定金|尾款|赠品|建议零|推荐零|参考零|建议|推荐|参考|最低|最高|起步|预估|美元|\$|非|不是|并非)[ :为是]*$"
+)
+OPEN_PRICE = re.compile(rf"\s*(?:[-~—–至到或/、]\s*{MONEY}|起(?:售|步)?|以上|以下|左右|上下|以内)")
+FOREIGN_OR_RATE = re.compile(
+    r"\s*(?:美元|美金|港元|港币|欧元|日元|英镑|韩元|USD|HKD|EUR|JPY|GBP|折|%)", re.I
 )
 
 
@@ -148,20 +153,33 @@ def normalize(k, v):
     return v
 
 
-def sale_conflicts(text):
-    """Keep original code-point offsets, but compare prices in yuan to two decimals."""
-    spans = []
-    amounts = set()
+def sale_evidence(text):
+    """Collect complete sale quotes only. Never salvage one endpoint of a range."""
+    offers, uncertain = [], []
     for match in SALE.finditer(text):
-        if NON_SALE.search(text[: match.start(1)]):
+        if NON_SALE.search(text[: match.start()]):
             continue
+        tail = text[match.end() :]
         quote = match[1]
+        if FOREIGN_OR_RATE.match(tail):
+            continue
+        interval = OPEN_PRICE.match(tail)
+        if interval:
+            end = match.end() + interval.end()
+            uncertain.append(
+                {"quote": text[match.start(1) : end], "start": match.start(1), "end": end}
+            )
+            continue
+        if not re.search("人民币|¥|元|CNY", quote) and re.match(
+            r"[A-Za-z\u4e00-\u9fff]", tail.lstrip(" ")
+        ):
+            continue
         try:
-            amounts.add(normalize("价格", quote))
+            normalize("价格", quote)
         except ValueError:
             continue
-        spans.append({"quote": quote, "start": match.start(1), "end": match.end(1)})
-    return spans if len(amounts) > 1 else []
+        offers.append(dict(quote=quote, start=match.start(1), end=match.end(1)))
+    return offers, uncertain
 
 
 def distinct_values(key, candidates):
@@ -183,19 +201,12 @@ def evidence_start(text, key, value):
             r"(?:不含|并非|不是|非|不支持|原价|划线价|运费|定金|赠品|美元|\$)[: ]*$", prefix
         ):
             continue
-        if key == "价格" and NON_SALE.search(prefix):
-            continue
-        if key in ("价格", "容量", "功率") and (
+        if key in ("容量", "功率") and (
             re.search(r"\d$|\d[.,]$|[+-]$", prefix) or re.match(r"\d|[.,]\d|美元|折|%", suffix)
         ):
             continue
         label = re.search(r"(?:^|[;|。\n])\s*([^:;|。\n]{1,12}?)\s*:\s*$", prefix)
         name = ALIASES.get(label[1], label[1]) if label else None
-        if key == "价格" and not re.search(r"[¥元]|人民币|CNY", value):
-            if not re.search(
-                r"(?:售价|现价|价格|到手价|报价)[:为 ]*$", prefix
-            ) and not suffix.startswith("元"):
-                continue
         candidates.append((name != key, match.start()))
     if not candidates:
         raise ValueError("疑似否定、截断或非售价")
@@ -216,6 +227,7 @@ def inspect(item, raw):
     ):
         issues.append("资料含疑似指令，请退回核实")
         obj = {}
+    offers, uncertain = sale_evidence(text)
     evidence = {}
     values = {}
     for k, v in obj.items():
@@ -223,7 +235,22 @@ def inspect(item, raw):
         try:
             if not v or v in UNKNOWN or v not in text:
                 raise ValueError("无原文依据")
-            pos = evidence_start(text, k, v)
+            if k == "价格":
+                # Keep an exact numeric quotation before 元, never a prefix of the digits.
+                span = next(
+                    (
+                        p
+                        for p in offers
+                        if p["quote"] == v
+                        or (re.fullmatch(r"[0-9,.]+", v) and p["quote"] == v + "元")
+                    ),
+                    None,
+                )
+                if not span:
+                    raise ValueError("请摘录有明确售价标签的完整人民币金额")
+                pos = span["start"]
+            else:
+                pos = evidence_start(text, k, v)
             if k in pairs and v not in pairs[k]:
                 raise ValueError("与标注字段不符")
             values[k] = normalize(k, v)
@@ -231,11 +258,15 @@ def inspect(item, raw):
         except ValueError as exc:
             issues.append(f"{k} · {exc}")
     conflicts = {}
-    if spans := sale_conflicts(text):
-        conflicts["价格"] = spans
+    if uncertain:
+        issues.append("价格 · 区间或非固定报价，请核实唯一售价")
+        conflicts["价格"] = sorted(offers + uncertain, key=lambda p: p["start"])
+    elif len(distinct_values("价格", [p["quote"] for p in offers])) > 1:
+        conflicts["价格"] = offers
     for k in schema(item.category)["properties"]:
         if k in conflicts or len(distinct_values(k, pairs.get(k, []))) > 1:
-            issues.append(f"{k} · 多个候选值")
+            if k != "价格" or not uncertain:
+                issues.append(f"{k} · 多个候选值")
             values.pop(k, None)
             evidence.pop(k, None)
     missing = [k for k in schema(item.category)["properties"] if k not in values]

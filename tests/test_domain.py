@@ -183,3 +183,62 @@ def test_same_price_or_other_roles_do_not_conflict(text):
 @pytest.mark.parametrize("text", ["运费为99元", "原价￥99元", "定金：人民币99元", "建议零售价99元"])
 def test_price_role_with_currency_prefix(text):
     assert not inspect(Item(category="服饰", text=text), '{"价格":"99元"}')["values"]
+
+
+@pytest.mark.parametrize(
+    ("text", "price"),
+    [
+        ("售价99元至129元", "129元"),
+        ("报价99-129元", "99"),
+        ("现价29 至 79元", "79元"),
+        ("售价99元起", "99元"),
+        ("价格为99元以上", "99元"),
+        ("到手价 99 或 129元", "129元"),
+        ("售价 ９９ ～ １２９ 元", "99"),
+        ("售价99元，实际报价99元起", "99元"),
+        ("售价￥99.90 — ￥129", "¥99.90"),
+        ("售价99元/129元", "129元"),
+        ("定金20元", "20元"),
+        ("订金20元", "20元"),
+        ("优惠券减20元", "20元"),
+        ("报价68港元", "68"),
+        ("报价 68 USD", "68"),
+        ("报价68欧元", "68"),
+        ("现价88元，返现10元", "10元"),
+        ("推荐零售价为88元", "88元"),
+        ("不含运费，原价 99元，最低售价89元", "89元"),
+        ("这款售价只有99折", "99"),
+        ("报价为29件", "29"),
+        ("售价75元，邮费为25元", "25元"),
+    ],
+)
+def test_price_needs_a_single_rmb_sale(text, price):
+    item = Item(category="杯壶", text=text)
+    check = inspect(item, json.dumps({"价格": price}))
+    assert "价格" not in check["values"] and check["issues"], (text, check)
+
+
+@pytest.mark.parametrize(
+    ("text", "price"),
+    [
+        ("售价129元/件，运费5元", "129元"),
+        ("订金20元，售价为20元", "20元"),
+        ("报价 1,299元，附赠充电头", "1,299元"),
+        ("到手价￥169.90", "¥169.90"),
+        ("单价69元，购买两件免邮", "69元"),
+        ("售价89元，运费5至9元", "89元"),
+    ],
+)
+def test_valid_sale_keeps_the_correct_span(text, price):
+    item = Item(category="数码", text=text)
+    check = inspect(item, json.dumps({"价格": price}))
+    assert check["values"]["价格"] == normalize("价格", price)
+    assert check["evidence"]["价格"]["start"] == clean(text).rindex(price)
+
+
+@pytest.mark.parametrize(
+    ("quote", "ok"), [("439.90", True), ("439", False), ("39.90", False), ("9.90", False)]
+)
+def test_currency_unit_may_be_omitted_but_amount_cannot_be_truncated(quote, ok):
+    check = inspect(Item(category="杯壶", text="价格为439.90元。"), json.dumps({"价格": quote}))
+    assert ("价格" in check["values"]) is ok

@@ -47,3 +47,7 @@ docker compose config -q
 浏览器验收另需安装 Google Chrome 及 `python -m pip install playwright==1.66.1`。运行 `python -m scripts.browser_test --port 18765` 在 Docker 演示上创建虚构批次。使用本项目训练的适配器时可执行 `python -m scripts.browser_test --port 18764 --shots runs/screens`。脚本会对示例执行真实入库和退回，使用测试库，避免混入业务数据。基座未经微调时不保证通过该界面断言。
 
 测试服务只监听回环地址。单用户数据保存在本机明文 SQLite，停服后再备份数据库及同目录关联文件。不要提交或输入敏感资料。
+
+### 拦截区间价
+
+新建杯壶任务，粘贴「品名：青谷水壶；品类：水壶；容量：480毫升；备注：🎒活动售价９９元至１２９元。」。聚焦价格可看到整段区间。尝试录入 129元 并校验，系统仍要求核实唯一售价。可填写退回原因后结束处理。[查看窄屏实测](screens/price-range.png)

@@ -342,3 +342,20 @@ def test_history_matches_same_item_and_counts_whole_batch(client):
     assert rows(state="approved", q=job[:8])[0]["focus"] == a["id"]
     assert rows(state="open")[0]["focus"] == c["id"]
     assert not rows(q="' OR 1=1 --")
+
+
+def test_price_range_is_blocked_at_every_review_boundary(client):
+    source = "品名：青谷水壶；品类：水壶；容量：480毫升；备注：🎒活动售价９９元至１２９元。"
+    job = submit(client, [dict(category="杯壶", text=source)])
+    row = wait(client, job)[0]
+    (span,) = row["report"]["conflicts"]["价格"]
+    assert row["source"][span["start"] : span["end"]] == span["quote"] == "99元至129元"
+    for endpoint in ("99元", "129元"):
+        fields = {**quotes(row), "价格": endpoint}
+        preview = client.post(
+            f"/api/items/{row['id']}/preview", json=dict(version=row["version"], fields=fields)
+        )
+        assert not preview.json()["approvable"]
+        assert decision(client, row, fields=fields).status_code == 422
+    assert client.get(f"/api/jobs/{job}/export").status_code == 409
+    assert decision(client, row, "reject", note="请确认本款唯一售价").is_success

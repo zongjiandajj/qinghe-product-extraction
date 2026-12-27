@@ -163,6 +163,20 @@ def exercise(port, shots):
         assert page.locator("#quote").text_content() == source
         page.set_viewport_size({"width": 390, "height": 844})
         capture("price-review")
+        click("＋ 新建任务")
+        page.select_option("#category", "杯壶")
+        page.fill(
+            "#input",
+            "品名：青谷水壶；品类：水壶；容量：480毫升；备注：🎒活动售价９９元至１２９元。",
+        )
+        click("开始抽取 →")
+        expect(page.locator("#review .notice")).to_contain_text("区间或非固定报价", timeout=90000)
+        expect(page.locator("#quote mark.conflict")).to_have_text("99元至129元")
+        page.locator('[name="价格"]').fill("129元")
+        click("校验草稿")
+        expect(page.locator("#review .notice")).to_contain_text("核实唯一售价")
+        expect(page.locator("#export")).to_be_disabled()
+        capture("price-range")
         assert not errors, errors
         print("OK", port)
         browser.close()
