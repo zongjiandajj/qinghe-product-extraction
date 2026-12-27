@@ -173,6 +173,69 @@ $("import").onsubmit = guard(async (e) => {
     $("submit").disabled = false;
   }
 });
+const reviewLabels = {
+  edited: "修改入库", unchanged: "原样入库", manual: "手工补录",
+  rejected: "已退回", open: "待处理",
+};
+let summaryURL;
+const summaryDialog = $("summary-dialog");
+summaryDialog.onclose = () => {
+  URL.revokeObjectURL(summaryURL);
+  $("summary-body").replaceChildren();
+};
+$("summary").onclick = guard(async () => {
+  const visit = nonce, id = job.id;
+  const data = await api("jobs/" + id + "/summary");
+  if (visit !== nonce || job?.id !== id || document.querySelector("dialog[open]")) return;
+
+  // Export the exact snapshot on screen, even if another reviewer is still working.
+  summaryURL = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}));
+  const rate = data.comparable ? (data.edit_rate * 100).toFixed(1) + "%" : "暂无可比记录";
+  const fields = Object.entries(data.fields);
+  $("summary-body").innerHTML = `
+    <p class="muted">批次 #${esc(id.slice(0,8))}　·　共 ${data.total} 件　·　已入库 ${data.approved} 件</p>
+    <div class="review-indicator"><strong>入库修改率　${rate}</strong>
+      <p>${data.counts.edited} 件修改 / ${data.comparable} 件有抽取候选的入库商品。手工补录另计。</p>
+    </div>
+    <p>按复核前后保留的原文片段比较，仅反映人工修改情况。重新打开可更新统计。</p>
+    <div class="review-filters">
+      <label>处理结果<select id="summary-kind">
+        <option value="">全部结果（${data.total}）</option>
+        ${Object.entries(reviewLabels).map(([key,title]) =>
+          `<option value="${key}">${title}（${data.counts[key]}）</option>`).join("")}
+      </select></label>
+      <label>改动字段<select id="summary-field">
+        <option value="">不限字段</option>
+        ${fields.map(([field,count]) => `<option value="${esc(field)}">${esc(field)}（${count}）</option>`).join("")}
+      </select></label>
+    </div>
+    <div id="summary-rows" aria-live="polite"></div>
+    <a class="link" href="${summaryURL}" download="review-${esc(id)}.json">下载本次小结 JSON ↓</a>`;
+  const labels = {added:"补充",removed:"清空",changed:"替换"};
+  function draw() {
+    const kind = $("summary-kind").value, field = $("summary-field").value;
+    const rows = data.rows.filter(row => (!kind || row.kind === kind) &&
+      (!field || Object.values(row.changes).some(keys => keys.includes(field))));
+    $("summary-rows").innerHTML = rows.map(row => {
+      const edits = Object.entries(row.changes).filter(([,list]) => list.length)
+        .map(([key,list]) => labels[key] + " " + list.join("、")).join(" · ");
+      const info = row.kind === "open" ? states[row.status] : reviewLabels[row.kind];
+      return `<button type="button" data-item="${row.id}">
+        <span><b>${row.position}　${esc(row.category)} · ${esc(info)}</b>
+        <small>${esc([names[row.model],edits].filter(Boolean).join("　"))}</small></span>查看 →</button>`;
+    }).join("") || "<p>没有符合条件的商品</p>";
+  }
+  $("summary-kind").onchange = $("summary-field").onchange = draw;
+  $("summary-rows").onclick = guard(async event => {
+    const button = event.target.closest("[data-item]");
+    if (!button) return;
+    summaryDialog.close();
+    await show("desk", id, Number(button.dataset.item));
+  });
+  draw();
+  summaryDialog.showModal();
+});
+
 $("export").onclick = () => {
   $("links").innerHTML = ["csv", "json"]
     .map(
@@ -240,6 +303,7 @@ async function show(next, id, focus) {
     b.classList.toggle("active", b.dataset.page === page);
   if (page === "bench") return benchmark();
   if (page === "history") return showHistory();
+  $("export").disabled = $("summary").disabled = true;
   const target = id || job?.id || (await api("jobs"))[0]?.id;
   if (n !== nonce) return;
   if (!target) {
@@ -264,6 +328,7 @@ async function refresh(target, n, force = false) {
   active = active || job.items[0].id;
   $("subtitle").textContent =
     "批次 #" + job.id.slice(0, 8) + "　 /　 " + stamp(job.created);
+  $("summary").disabled = false;
   $("export").disabled = !job.items.some((x) => x.record);
   renderList();
   if (force || old?.version !== current().version) render();

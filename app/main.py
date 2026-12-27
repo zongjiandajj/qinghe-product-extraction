@@ -21,6 +21,7 @@ from app.domain import COMMON, EXTRA, REQUIRED, Item, schema
 from app.forms import report as forms_report
 from app.inference import REPO, engine
 from app.prices import report as price_report
+from app.review_summary import review_summary
 from app.store import Conflict, Missing, Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -171,6 +172,10 @@ def create_app(path=None, predict=None, kind=None):
     @api.get("/api/jobs/{job}")
     def detail(job: str):
         return store.get(job)
+
+    @api.get("/api/jobs/{job}/summary")
+    def summary(job: str):
+        return review_summary(store.get(job))
 
     @api.get("/api/items/{item}/events")
     def events(item: int):

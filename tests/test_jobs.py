@@ -383,3 +383,60 @@ def test_hybrid_worker_uses_actual_route_and_rechecks_evidence(tmp_path):
         assert c.get(f"/api/jobs/{job}/export").status_code == 409
         assert decision(c, a, fields={**quotes(a), "价格": "88元"}).status_code == 422
         assert decision(c, a, fields=quotes(a)).is_success
+
+
+def test_review_summary_counts_only_approved_comparisons(client):
+    job = submit(client, [examples[0], *examples])
+    url = f"/api/jobs/{job}/summary"
+    a, b, c, d = wait(client, job)
+    assert client.get(url).json()["edit_rate"] is None
+    assert decision(client, a, fields=quotes(a)).is_success
+    changed = quotes(b)
+    del changed["包装"]
+    assert decision(client, b, fields=changed).is_success
+    assert decision(client, c, "reject", note="不导出备注").is_success
+    before = client.get(f"/api/jobs/{job}").json()
+    res = client.get(url)
+    assert res.is_success
+    data = res.json()
+    assert data["counts"] == dict(unchanged=1, edited=1, rejected=1, manual=0, open=1)
+    assert data["comparable"] == data["approved"] == 2
+    assert data["edit_rate"] == 0.5
+    assert data["fields"] == {"包装": 1}
+    assert data["rows"][1]["changes"] == {"added": [], "changed": [], "removed": ["包装"]}
+    assert [r["id"] for r in data["rows"]] == [i["id"] for i in (a, b, c, d)]
+    assert all(
+        value not in res.text for value in ["不导出备注", "森屿", "牛皮纸盒", "129元", "云帆"]
+    )
+    assert client.get(url).json() == data
+    assert client.get(f"/api/jobs/{job}").json() == before
+    assert client.get("/api/jobs/not-found/summary").status_code == 404
+
+
+def test_review_summary_manual_is_not_edit(tmp_path):
+    with TestClient(create_app(tmp_path / "db", lambda _: "{", "adapter")) as c:
+        job = submit(c, examples[:1])
+        row = wait(c, job)[0]
+        url = f"/api/jobs/{job}/summary"
+        assert c.get(url).json()["counts"]["open"] == 1
+        assert decision(c, row, fields=json.loads(rules(Item(**examples[0])))).is_success
+        data = c.get(url).json()
+        assert data["counts"]["manual"] == data["approved"] == 1
+        assert not data["fields"] and not data["comparable"] and data["edit_rate"] is None
+
+
+def test_review_summary_uses_candidate_not_generated_alias(tmp_path):
+    def predict(item):
+        fields = json.loads(rules(item))
+        fields["售价"] = fields.pop("价格")
+        fields.pop("包装")
+        fields["商品卖点"] = "单手"
+        return json.dumps(fields, ensure_ascii=False)
+
+    with TestClient(create_app(tmp_path / "db", predict, "adapter")) as c:
+        job = submit(c, [dict(examples[0], text=examples[0]["text"].replace("商品卖点：", "可"))])
+        row = wait(c, job)[0]
+        assert row["report"]["aliases"] == {"售价": "价格"}
+        assert decision(c, row, fields=json.loads(rules(Item(**examples[0])))).is_success
+        data = c.get(f"/api/jobs/{job}/summary").json()
+        assert data["rows"][0]["changes"] == dict(added=["包装"], changed=["商品卖点"], removed=[])

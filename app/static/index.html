@@ -36,6 +36,7 @@
           <p id="subtitle">导入供应商资料，核对字段后入库</p>
         </div>
         <div class="row">
+          <button id="summary" disabled>复核小结</button>
           <button id="export" disabled>导出本批 ↓</button
           ><button class="primary" id="new">＋ 新建任务</button>
         </div>
@@ -106,6 +107,13 @@
       <p id="help"></p>
       <button class="primary" id="submit">开始抽取 →</button>
     </form>
+  </dialog>
+  <dialog id="summary-dialog" aria-labelledby="summary-title">
+    <div class="row spread">
+      <h2 id="summary-title">复核小结</h2>
+      <button data-close aria-label="关闭复核小结">×</button>
+    </div>
+    <div id="summary-body"></div>
   </dialog>
   <dialog id="download">
     <div class="row spread">

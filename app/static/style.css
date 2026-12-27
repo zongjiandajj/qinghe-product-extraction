@@ -698,3 +698,19 @@ th {
 #form-details h3 { margin:0 0 12px; }
 #form-details article b { color:var(--green); }
 #form-stable { background:#e3f4eb; color:var(--green); }
+.heading .row { flex-wrap: wrap; }
+#summary-dialog { width:min(570px,94%); }
+.review-indicator { padding:16px; background:#e5f5ed; border-radius:12px; color:var(--green); margin:16px 0; }
+.review-indicator strong { font-size:19px; }
+.review-indicator p { margin:6px 0 0; color:inherit; }
+.review-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:18px; }
+.review-filters select { width:100%; margin-bottom:0; }
+#summary-rows { max-height:32vh; overflow:auto; margin:0 0 16px; }
+#summary-rows button { display:flex; align-items:center; justify-content:space-between; width:100%; padding:12px; text-align:left; margin-bottom:5px; color:var(--green); white-space:nowrap; gap:6px; }
+#summary-rows span { overflow-wrap:anywhere; white-space:normal; }
+#summary-rows small { display:block; color:var(--mute); margin-top:4px; }
+@media(max-width:480px){
+  #summary-dialog { padding:16px; }
+  .review-filters select { padding:8px; font-size:13px; }
+  .heading .row { gap:6px; }
+}
