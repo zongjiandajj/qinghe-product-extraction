@@ -67,26 +67,33 @@ class Hybrid:
     def __init__(self, adapter):
         self.adapter = adapter
 
-    def select(self, item):
+    @staticmethod
+    def decision(item):
         text = clean(item.text)
         parts = segments(text)
         pairs = tagged(text)
         # One recognized, unique key per segment. Never discard a free-text tail.
-        if (
-            not pairs
-            or len(parts) != len(pairs)
-            or not pairs.keys() <= schema(item.category)["properties"].keys()
-            or any(p.count(":") != 1 or re.search("[,!?，！？]", p) for p in parts)
-        ):
-            return "adapter", self.adapter
-        raw = rules(item)
+        if not pairs:
+            return "adapter", "未找到可用标签"
+        if len(parts) != len(pairs):
+            return "adapter", "存在重复标签或未识别的片段"
+        if not pairs.keys() <= schema(item.category)["properties"].keys():
+            return "adapter", "部分标签不属于当前类目"
+        if any(p.count(":") != 1 or re.search("[,!?，！？]", p) for p in parts):
+            return "adapter", "标签内还包含其他语句或分隔符"
         try:
-            checked = inspect(item, raw)
+            checked = inspect(item, rules(item))
         except ValueError:
-            return "adapter", self.adapter
-        if checked["issues"] or checked["required_missing"]:
-            return "adapter", self.adapter
-        return "rules", rules
+            return "adapter", "标签结果不符合字段规范"
+        if checked["issues"]:
+            return "adapter", "字段证据或格式未通过校验"
+        if checked["required_missing"]:
+            return "adapter", "缺少必填项 " + "、".join(checked["required_missing"])
+        return "rules", "标签逐段匹配，必填项齐全且通过校验"
+
+    def select(self, item):
+        route, _ = self.decision(item)
+        return route, rules if route == "rules" else self.adapter
 
     def __call__(self, item):
         _, predict = self.select(item)

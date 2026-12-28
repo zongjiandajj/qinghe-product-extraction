@@ -1,0 +1,1044 @@
+{
+  "timing": {
+    "adapter": {
+      "calls": 60,
+      "generations": 60,
+      "mean_ms": 1348.115,
+      "p95_ms": 1568.788
+    },
+    "hybrid": {
+      "calls": 60,
+      "generations": 42,
+      "mean_ms": 916.6,
+      "p95_ms": 1543.276
+    }
+  },
+  "quality": {
+    "adapter": {
+      "samples": 30,
+      "counts": {
+        "gold": 174,
+        "json": 28,
+        "predicted": 159,
+        "correct": 134,
+        "unsupported": 0,
+        "absent": 12,
+        "schema": 26,
+        "kept": 145,
+        "kept_correct": 125
+      },
+      "raw": {
+        "precision": 0.84277,
+        "recall": 0.77011,
+        "f1": 0.8048
+      },
+      "validated": {
+        "precision": 0.86207,
+        "recall": 0.71839,
+        "f1": 0.7837
+      },
+      "json_rate": 0.93333,
+      "schema_rate": 0.86667,
+      "hallucination_rate": 0.07547,
+      "unsupported_rate": 0.0
+    },
+    "hybrid": {
+      "samples": 30,
+      "counts": {
+        "gold": 174,
+        "json": 28,
+        "predicted": 159,
+        "correct": 135,
+        "unsupported": 0,
+        "absent": 11,
+        "schema": 27,
+        "kept": 151,
+        "kept_correct": 131
+      },
+      "raw": {
+        "precision": 0.84906,
+        "recall": 0.77586,
+        "f1": 0.81081
+      },
+      "validated": {
+        "precision": 0.86755,
+        "recall": 0.75287,
+        "f1": 0.80615
+      },
+      "json_rate": 0.93333,
+      "schema_rate": 0.9,
+      "hallucination_rate": 0.06918,
+      "unsupported_rate": 0.0
+    }
+  },
+  "runs": [
+    {
+      "lap": 1,
+      "id": "U01",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1243.193,
+      "sha256": "b8438f4fef4cf8d3c1037f4be7aa8da56b451e6bc57aecff5da64edc0772844b"
+    },
+    {
+      "lap": 1,
+      "id": "U01",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.39,
+      "sha256": "637260e5cb0ee5a1dd4909ba52f2eab3abfe0a6a37b126e24d5371a57671eec4"
+    },
+    {
+      "lap": 1,
+      "id": "U02",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.397,
+      "sha256": "0c375990e1bdb6727f49136e029cae586d3f5fe76a14d517f6d11441ed6e853b"
+    },
+    {
+      "lap": 1,
+      "id": "U02",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1560.102,
+      "sha256": "3a567dfeb6b86533f26e8a30a3a093ec969a929b526087fbbcd195aadcccc2bb"
+    },
+    {
+      "lap": 1,
+      "id": "U03",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1387.41,
+      "sha256": "af009abee3f96c306ab4e1d1ec20bc54d5bfa55b8a46c071e1cece5a52128725"
+    },
+    {
+      "lap": 1,
+      "id": "U03",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.465,
+      "sha256": "28cb3af86b7b29c38e6849a3fedec772192680e1c078860dbcd7fbb61b0accbe"
+    },
+    {
+      "lap": 1,
+      "id": "U04",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1276.974,
+      "sha256": "6f17c803e23024304a6b136ef6b6c0b1a90e1a480fd6ce30f997ee3ea9b8c5a6"
+    },
+    {
+      "lap": 1,
+      "id": "U04",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1282.55,
+      "sha256": "6f17c803e23024304a6b136ef6b6c0b1a90e1a480fd6ce30f997ee3ea9b8c5a6"
+    },
+    {
+      "lap": 1,
+      "id": "U05",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1395.608,
+      "sha256": "540759147a427c45b1a6fc39dd340b5e14406fabaf86da9cfbdda1a30102bcca"
+    },
+    {
+      "lap": 1,
+      "id": "U05",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1276.22,
+      "sha256": "540759147a427c45b1a6fc39dd340b5e14406fabaf86da9cfbdda1a30102bcca"
+    },
+    {
+      "lap": 1,
+      "id": "U06",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1354.576,
+      "sha256": "78999849272a107bcdd62ab9b6f69113ee0fd791e2fe6a1525859091b9efa808"
+    },
+    {
+      "lap": 1,
+      "id": "U06",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1274.077,
+      "sha256": "78999849272a107bcdd62ab9b6f69113ee0fd791e2fe6a1525859091b9efa808"
+    },
+    {
+      "lap": 1,
+      "id": "U07",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1141.55,
+      "sha256": "cb6ebf0dc134a50b09282c1fdf147f6fe0c2e0a3375b7048ef85387205d8c8b9"
+    },
+    {
+      "lap": 1,
+      "id": "U07",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1106.237,
+      "sha256": "cb6ebf0dc134a50b09282c1fdf147f6fe0c2e0a3375b7048ef85387205d8c8b9"
+    },
+    {
+      "lap": 1,
+      "id": "U08",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1473.97,
+      "sha256": "79b98600adc0b5f27bf949eb2b6d8117319ec16093f171236751aadb52191748"
+    },
+    {
+      "lap": 1,
+      "id": "U08",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1403.097,
+      "sha256": "79b98600adc0b5f27bf949eb2b6d8117319ec16093f171236751aadb52191748"
+    },
+    {
+      "lap": 1,
+      "id": "U09",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1156.246,
+      "sha256": "bb38dadcb82629c671c8a5bc66d2dc1f6cc9dcc9a0f7909069a57ec1b34dc102"
+    },
+    {
+      "lap": 1,
+      "id": "U09",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1073.53,
+      "sha256": "bb38dadcb82629c671c8a5bc66d2dc1f6cc9dcc9a0f7909069a57ec1b34dc102"
+    },
+    {
+      "lap": 1,
+      "id": "U10",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1354.477,
+      "sha256": "2e4332c3f306c843b01327002bc9d3e934dedab94b13c23bdefb1da45312b67e"
+    },
+    {
+      "lap": 1,
+      "id": "U10",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1292.306,
+      "sha256": "2e4332c3f306c843b01327002bc9d3e934dedab94b13c23bdefb1da45312b67e"
+    },
+    {
+      "lap": 1,
+      "id": "U11",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1292.219,
+      "sha256": "b0f24b2dbd3dd07d19ffc5c1ee6bb14f7048df2225bdb69d892809f6eea24119"
+    },
+    {
+      "lap": 1,
+      "id": "U11",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.395,
+      "sha256": "c64dc91b02ffca14ce84130b285d991b46ccefb40dff6a9dbc1c04d9f9a97d40"
+    },
+    {
+      "lap": 1,
+      "id": "U12",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.236,
+      "sha256": "b57dc0d606fb99e7a5df5bab6231629b8b644988c30dad6bdc94331df1bde43a"
+    },
+    {
+      "lap": 1,
+      "id": "U12",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1388.98,
+      "sha256": "898f8e304142ff9ccae876eeabe80ad1e4665f16a78f2b1558846e629724311e"
+    },
+    {
+      "lap": 1,
+      "id": "U13",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1309.127,
+      "sha256": "151a501ef8228246d0200db814429844ae5366826ea4a8fe6b3a4e19c0aeba0a"
+    },
+    {
+      "lap": 1,
+      "id": "U13",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.426,
+      "sha256": "bcaa727dcd32a5f30bc8da7f326ffa41ca47609901e6dc91b1f1ab177be3542c"
+    },
+    {
+      "lap": 1,
+      "id": "U14",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1328.65,
+      "sha256": "371e765bacd7883f205f73aa852db070ef8b3ec5030242513ed550fe4f7bc450"
+    },
+    {
+      "lap": 1,
+      "id": "U14",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1267.888,
+      "sha256": "371e765bacd7883f205f73aa852db070ef8b3ec5030242513ed550fe4f7bc450"
+    },
+    {
+      "lap": 1,
+      "id": "U15",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1309.502,
+      "sha256": "ca2100e70dc09a811de06f1b920a2294ccfedc32b178969da4773f6a494dc070"
+    },
+    {
+      "lap": 1,
+      "id": "U15",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1285.928,
+      "sha256": "ca2100e70dc09a811de06f1b920a2294ccfedc32b178969da4773f6a494dc070"
+    },
+    {
+      "lap": 1,
+      "id": "U16",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 937.613,
+      "sha256": "1ba6105b5ab99a7afc8a8289882cdd02edfbcddfe284876bc24891694b0ec5a4"
+    },
+    {
+      "lap": 1,
+      "id": "U16",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 963.016,
+      "sha256": "1ba6105b5ab99a7afc8a8289882cdd02edfbcddfe284876bc24891694b0ec5a4"
+    },
+    {
+      "lap": 1,
+      "id": "U17",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1531.109,
+      "sha256": "18417234286256d2b6b976870b54d415d32fe56c7da6d8300433b6304147b06c"
+    },
+    {
+      "lap": 1,
+      "id": "U17",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1525.435,
+      "sha256": "18417234286256d2b6b976870b54d415d32fe56c7da6d8300433b6304147b06c"
+    },
+    {
+      "lap": 1,
+      "id": "U18",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1089.098,
+      "sha256": "433144717aad3d4072210aac2e234bf2d2eddeed8b78004715eda40bc246c66d"
+    },
+    {
+      "lap": 1,
+      "id": "U18",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1079.798,
+      "sha256": "433144717aad3d4072210aac2e234bf2d2eddeed8b78004715eda40bc246c66d"
+    },
+    {
+      "lap": 1,
+      "id": "U19",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1118.473,
+      "sha256": "5c0f67edff34b8ed0885bfaf663dcca02ae2e968a1bab7535d50510bf315c472"
+    },
+    {
+      "lap": 1,
+      "id": "U19",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1131.645,
+      "sha256": "5c0f67edff34b8ed0885bfaf663dcca02ae2e968a1bab7535d50510bf315c472"
+    },
+    {
+      "lap": 1,
+      "id": "U20",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1543.276,
+      "sha256": "c766eb363c9c8a84ddf4cad04f8916e8339948185b8d5a0543cab93e3feba157"
+    },
+    {
+      "lap": 1,
+      "id": "U20",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1568.788,
+      "sha256": "c766eb363c9c8a84ddf4cad04f8916e8339948185b8d5a0543cab93e3feba157"
+    },
+    {
+      "lap": 1,
+      "id": "U21",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1397.388,
+      "sha256": "1a9d4ea0440af4e89b7833f230569b8db73aa6696ff3ba382b37923d3f740c9e"
+    },
+    {
+      "lap": 1,
+      "id": "U21",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 1.282,
+      "sha256": "044cd401ca875749116a2895fd4d4e057a903bfb246a2c8367f1f3f11a7bc1d8"
+    },
+    {
+      "lap": 1,
+      "id": "U22",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.274,
+      "sha256": "98754699d86418618b544f325597d744df9434c883144e35d8d22f19e69da27c"
+    },
+    {
+      "lap": 1,
+      "id": "U22",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1486.533,
+      "sha256": "e90bbd009434ff8a71503caa9e614be695a6e3fb93d44a70217cee07e7b48a75"
+    },
+    {
+      "lap": 1,
+      "id": "U23",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1395.533,
+      "sha256": "ecec58720131be11f6389edf67d9deaf45b92671de776b0d7309d75cd4b62ee5"
+    },
+    {
+      "lap": 1,
+      "id": "U23",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 1.001,
+      "sha256": "bf8aa17382c279e0ad89bb6d2bd4046861cd8208510aa8434cca53b9c49ea55c"
+    },
+    {
+      "lap": 1,
+      "id": "U24",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1374.614,
+      "sha256": "500c9037ba361df2b39796fe87ac34e628d62a96e4b81108b9ab0300dcb5b89e"
+    },
+    {
+      "lap": 1,
+      "id": "U24",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1338.809,
+      "sha256": "500c9037ba361df2b39796fe87ac34e628d62a96e4b81108b9ab0300dcb5b89e"
+    },
+    {
+      "lap": 1,
+      "id": "U25",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1420.744,
+      "sha256": "412687a30ec7adb3455f66328956516284caa7175eb096338e916ee3a3649b81"
+    },
+    {
+      "lap": 1,
+      "id": "U25",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1547.662,
+      "sha256": "412687a30ec7adb3455f66328956516284caa7175eb096338e916ee3a3649b81"
+    },
+    {
+      "lap": 1,
+      "id": "U26",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1213.165,
+      "sha256": "66b73172941cdc1f73648dad3666fd26b8f2ff79a584ad89fceb3e45698aaef7"
+    },
+    {
+      "lap": 1,
+      "id": "U26",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1698.977,
+      "sha256": "66b73172941cdc1f73648dad3666fd26b8f2ff79a584ad89fceb3e45698aaef7"
+    },
+    {
+      "lap": 1,
+      "id": "U27",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1390.494,
+      "sha256": "d4b36b96b86ef70e9b530825f2d2f2439a9eaf9533187437968785a8d5422eec"
+    },
+    {
+      "lap": 1,
+      "id": "U27",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1279.245,
+      "sha256": "d4b36b96b86ef70e9b530825f2d2f2439a9eaf9533187437968785a8d5422eec"
+    },
+    {
+      "lap": 1,
+      "id": "U28",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1510.602,
+      "sha256": "edda8a2f8b2612cb12fdcbb6ba14c91d89abc84b5d5c2851d2f6890a6f1b6b5a"
+    },
+    {
+      "lap": 1,
+      "id": "U28",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1533.367,
+      "sha256": "edda8a2f8b2612cb12fdcbb6ba14c91d89abc84b5d5c2851d2f6890a6f1b6b5a"
+    },
+    {
+      "lap": 1,
+      "id": "U29",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1293.604,
+      "sha256": "f494a2d08589e364162b80f3196c04bc2c036b378602be79f9f191ce7c7aaad9"
+    },
+    {
+      "lap": 1,
+      "id": "U29",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1337.255,
+      "sha256": "f494a2d08589e364162b80f3196c04bc2c036b378602be79f9f191ce7c7aaad9"
+    },
+    {
+      "lap": 1,
+      "id": "U30",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1336.799,
+      "sha256": "382ac0255b0a2713aca2bf21c1dab66cf16b7b28c22c16f300a793d45c73d30f"
+    },
+    {
+      "lap": 1,
+      "id": "U30",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1401.38,
+      "sha256": "382ac0255b0a2713aca2bf21c1dab66cf16b7b28c22c16f300a793d45c73d30f"
+    },
+    {
+      "lap": 2,
+      "id": "U01",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 1.096,
+      "sha256": "637260e5cb0ee5a1dd4909ba52f2eab3abfe0a6a37b126e24d5371a57671eec4"
+    },
+    {
+      "lap": 2,
+      "id": "U01",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1525.392,
+      "sha256": "b8438f4fef4cf8d3c1037f4be7aa8da56b451e6bc57aecff5da64edc0772844b"
+    },
+    {
+      "lap": 2,
+      "id": "U02",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1664.184,
+      "sha256": "3a567dfeb6b86533f26e8a30a3a093ec969a929b526087fbbcd195aadcccc2bb"
+    },
+    {
+      "lap": 2,
+      "id": "U02",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.989,
+      "sha256": "0c375990e1bdb6727f49136e029cae586d3f5fe76a14d517f6d11441ed6e853b"
+    },
+    {
+      "lap": 2,
+      "id": "U03",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.226,
+      "sha256": "28cb3af86b7b29c38e6849a3fedec772192680e1c078860dbcd7fbb61b0accbe"
+    },
+    {
+      "lap": 2,
+      "id": "U03",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1532.392,
+      "sha256": "af009abee3f96c306ab4e1d1ec20bc54d5bfa55b8a46c071e1cece5a52128725"
+    },
+    {
+      "lap": 2,
+      "id": "U04",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1393.711,
+      "sha256": "6f17c803e23024304a6b136ef6b6c0b1a90e1a480fd6ce30f997ee3ea9b8c5a6"
+    },
+    {
+      "lap": 2,
+      "id": "U04",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1385.498,
+      "sha256": "6f17c803e23024304a6b136ef6b6c0b1a90e1a480fd6ce30f997ee3ea9b8c5a6"
+    },
+    {
+      "lap": 2,
+      "id": "U05",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1356.819,
+      "sha256": "540759147a427c45b1a6fc39dd340b5e14406fabaf86da9cfbdda1a30102bcca"
+    },
+    {
+      "lap": 2,
+      "id": "U05",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1373.378,
+      "sha256": "540759147a427c45b1a6fc39dd340b5e14406fabaf86da9cfbdda1a30102bcca"
+    },
+    {
+      "lap": 2,
+      "id": "U06",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1421.822,
+      "sha256": "78999849272a107bcdd62ab9b6f69113ee0fd791e2fe6a1525859091b9efa808"
+    },
+    {
+      "lap": 2,
+      "id": "U06",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1544.815,
+      "sha256": "78999849272a107bcdd62ab9b6f69113ee0fd791e2fe6a1525859091b9efa808"
+    },
+    {
+      "lap": 2,
+      "id": "U07",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1238.72,
+      "sha256": "cb6ebf0dc134a50b09282c1fdf147f6fe0c2e0a3375b7048ef85387205d8c8b9"
+    },
+    {
+      "lap": 2,
+      "id": "U07",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1209.276,
+      "sha256": "cb6ebf0dc134a50b09282c1fdf147f6fe0c2e0a3375b7048ef85387205d8c8b9"
+    },
+    {
+      "lap": 2,
+      "id": "U08",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1813.926,
+      "sha256": "79b98600adc0b5f27bf949eb2b6d8117319ec16093f171236751aadb52191748"
+    },
+    {
+      "lap": 2,
+      "id": "U08",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1464.226,
+      "sha256": "79b98600adc0b5f27bf949eb2b6d8117319ec16093f171236751aadb52191748"
+    },
+    {
+      "lap": 2,
+      "id": "U09",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1119.61,
+      "sha256": "bb38dadcb82629c671c8a5bc66d2dc1f6cc9dcc9a0f7909069a57ec1b34dc102"
+    },
+    {
+      "lap": 2,
+      "id": "U09",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1098.573,
+      "sha256": "bb38dadcb82629c671c8a5bc66d2dc1f6cc9dcc9a0f7909069a57ec1b34dc102"
+    },
+    {
+      "lap": 2,
+      "id": "U10",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1421.2,
+      "sha256": "2e4332c3f306c843b01327002bc9d3e934dedab94b13c23bdefb1da45312b67e"
+    },
+    {
+      "lap": 2,
+      "id": "U10",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1468.719,
+      "sha256": "2e4332c3f306c843b01327002bc9d3e934dedab94b13c23bdefb1da45312b67e"
+    },
+    {
+      "lap": 2,
+      "id": "U11",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.785,
+      "sha256": "c64dc91b02ffca14ce84130b285d991b46ccefb40dff6a9dbc1c04d9f9a97d40"
+    },
+    {
+      "lap": 2,
+      "id": "U11",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1499.098,
+      "sha256": "b0f24b2dbd3dd07d19ffc5c1ee6bb14f7048df2225bdb69d892809f6eea24119"
+    },
+    {
+      "lap": 2,
+      "id": "U12",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1447.182,
+      "sha256": "898f8e304142ff9ccae876eeabe80ad1e4665f16a78f2b1558846e629724311e"
+    },
+    {
+      "lap": 2,
+      "id": "U12",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.923,
+      "sha256": "b57dc0d606fb99e7a5df5bab6231629b8b644988c30dad6bdc94331df1bde43a"
+    },
+    {
+      "lap": 2,
+      "id": "U13",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.214,
+      "sha256": "bcaa727dcd32a5f30bc8da7f326ffa41ca47609901e6dc91b1f1ab177be3542c"
+    },
+    {
+      "lap": 2,
+      "id": "U13",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1315.231,
+      "sha256": "151a501ef8228246d0200db814429844ae5366826ea4a8fe6b3a4e19c0aeba0a"
+    },
+    {
+      "lap": 2,
+      "id": "U14",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1429.047,
+      "sha256": "371e765bacd7883f205f73aa852db070ef8b3ec5030242513ed550fe4f7bc450"
+    },
+    {
+      "lap": 2,
+      "id": "U14",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1380.14,
+      "sha256": "371e765bacd7883f205f73aa852db070ef8b3ec5030242513ed550fe4f7bc450"
+    },
+    {
+      "lap": 2,
+      "id": "U15",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1297.143,
+      "sha256": "ca2100e70dc09a811de06f1b920a2294ccfedc32b178969da4773f6a494dc070"
+    },
+    {
+      "lap": 2,
+      "id": "U15",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1214.439,
+      "sha256": "ca2100e70dc09a811de06f1b920a2294ccfedc32b178969da4773f6a494dc070"
+    },
+    {
+      "lap": 2,
+      "id": "U16",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 969.815,
+      "sha256": "1ba6105b5ab99a7afc8a8289882cdd02edfbcddfe284876bc24891694b0ec5a4"
+    },
+    {
+      "lap": 2,
+      "id": "U16",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 966.585,
+      "sha256": "1ba6105b5ab99a7afc8a8289882cdd02edfbcddfe284876bc24891694b0ec5a4"
+    },
+    {
+      "lap": 2,
+      "id": "U17",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1518.858,
+      "sha256": "18417234286256d2b6b976870b54d415d32fe56c7da6d8300433b6304147b06c"
+    },
+    {
+      "lap": 2,
+      "id": "U17",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1544.603,
+      "sha256": "18417234286256d2b6b976870b54d415d32fe56c7da6d8300433b6304147b06c"
+    },
+    {
+      "lap": 2,
+      "id": "U18",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1109.289,
+      "sha256": "433144717aad3d4072210aac2e234bf2d2eddeed8b78004715eda40bc246c66d"
+    },
+    {
+      "lap": 2,
+      "id": "U18",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1086.511,
+      "sha256": "433144717aad3d4072210aac2e234bf2d2eddeed8b78004715eda40bc246c66d"
+    },
+    {
+      "lap": 2,
+      "id": "U19",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1099.311,
+      "sha256": "5c0f67edff34b8ed0885bfaf663dcca02ae2e968a1bab7535d50510bf315c472"
+    },
+    {
+      "lap": 2,
+      "id": "U19",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1144.033,
+      "sha256": "5c0f67edff34b8ed0885bfaf663dcca02ae2e968a1bab7535d50510bf315c472"
+    },
+    {
+      "lap": 2,
+      "id": "U20",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1522.889,
+      "sha256": "c766eb363c9c8a84ddf4cad04f8916e8339948185b8d5a0543cab93e3feba157"
+    },
+    {
+      "lap": 2,
+      "id": "U20",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1498.877,
+      "sha256": "c766eb363c9c8a84ddf4cad04f8916e8339948185b8d5a0543cab93e3feba157"
+    },
+    {
+      "lap": 2,
+      "id": "U21",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.949,
+      "sha256": "044cd401ca875749116a2895fd4d4e057a903bfb246a2c8367f1f3f11a7bc1d8"
+    },
+    {
+      "lap": 2,
+      "id": "U21",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1300.897,
+      "sha256": "1a9d4ea0440af4e89b7833f230569b8db73aa6696ff3ba382b37923d3f740c9e"
+    },
+    {
+      "lap": 2,
+      "id": "U22",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1403.001,
+      "sha256": "e90bbd009434ff8a71503caa9e614be695a6e3fb93d44a70217cee07e7b48a75"
+    },
+    {
+      "lap": 2,
+      "id": "U22",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.574,
+      "sha256": "98754699d86418618b544f325597d744df9434c883144e35d8d22f19e69da27c"
+    },
+    {
+      "lap": 2,
+      "id": "U23",
+      "mode": "hybrid",
+      "route": "rules",
+      "ms": 0.216,
+      "sha256": "bf8aa17382c279e0ad89bb6d2bd4046861cd8208510aa8434cca53b9c49ea55c"
+    },
+    {
+      "lap": 2,
+      "id": "U23",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1248.835,
+      "sha256": "ecec58720131be11f6389edf67d9deaf45b92671de776b0d7309d75cd4b62ee5"
+    },
+    {
+      "lap": 2,
+      "id": "U24",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1346.836,
+      "sha256": "500c9037ba361df2b39796fe87ac34e628d62a96e4b81108b9ab0300dcb5b89e"
+    },
+    {
+      "lap": 2,
+      "id": "U24",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1485.593,
+      "sha256": "500c9037ba361df2b39796fe87ac34e628d62a96e4b81108b9ab0300dcb5b89e"
+    },
+    {
+      "lap": 2,
+      "id": "U25",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1215.29,
+      "sha256": "412687a30ec7adb3455f66328956516284caa7175eb096338e916ee3a3649b81"
+    },
+    {
+      "lap": 2,
+      "id": "U25",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1186.712,
+      "sha256": "412687a30ec7adb3455f66328956516284caa7175eb096338e916ee3a3649b81"
+    },
+    {
+      "lap": 2,
+      "id": "U26",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1113.951,
+      "sha256": "66b73172941cdc1f73648dad3666fd26b8f2ff79a584ad89fceb3e45698aaef7"
+    },
+    {
+      "lap": 2,
+      "id": "U26",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1102.025,
+      "sha256": "66b73172941cdc1f73648dad3666fd26b8f2ff79a584ad89fceb3e45698aaef7"
+    },
+    {
+      "lap": 2,
+      "id": "U27",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1366.176,
+      "sha256": "d4b36b96b86ef70e9b530825f2d2f2439a9eaf9533187437968785a8d5422eec"
+    },
+    {
+      "lap": 2,
+      "id": "U27",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1334.632,
+      "sha256": "d4b36b96b86ef70e9b530825f2d2f2439a9eaf9533187437968785a8d5422eec"
+    },
+    {
+      "lap": 2,
+      "id": "U28",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1456.065,
+      "sha256": "edda8a2f8b2612cb12fdcbb6ba14c91d89abc84b5d5c2851d2f6890a6f1b6b5a"
+    },
+    {
+      "lap": 2,
+      "id": "U28",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1550.642,
+      "sha256": "edda8a2f8b2612cb12fdcbb6ba14c91d89abc84b5d5c2851d2f6890a6f1b6b5a"
+    },
+    {
+      "lap": 2,
+      "id": "U29",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1249.932,
+      "sha256": "f494a2d08589e364162b80f3196c04bc2c036b378602be79f9f191ce7c7aaad9"
+    },
+    {
+      "lap": 2,
+      "id": "U29",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1254.85,
+      "sha256": "f494a2d08589e364162b80f3196c04bc2c036b378602be79f9f191ce7c7aaad9"
+    },
+    {
+      "lap": 2,
+      "id": "U30",
+      "mode": "adapter",
+      "route": "adapter",
+      "ms": 1269.79,
+      "sha256": "382ac0255b0a2713aca2bf21c1dab66cf16b7b28c22c16f300a793d45c73d30f"
+    },
+    {
+      "lap": 2,
+      "id": "U30",
+      "mode": "hybrid",
+      "route": "adapter",
+      "ms": 1232.694,
+      "sha256": "382ac0255b0a2713aca2bf21c1dab66cf16b7b28c22c16f300a793d45c73d30f"
+    }
+  ],
+  "environment": {
+    "device": "mps",
+    "system": "Darwin",
+    "arch": "arm64",
+    "torch": "2.12.1",
+    "checkpoint": "varied/best",
+    "split": "unseen"
+  }
+}

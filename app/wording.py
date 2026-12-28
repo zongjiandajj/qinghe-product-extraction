@@ -7,6 +7,7 @@ from jsonschema import Draft202012Validator
 
 from app.diagnostics import replay
 from app.domain import Item, parse, rules, schema
+from app.inference import Hybrid
 
 MODELS = ("rules", "base", "mps", "original", "varied")
 GROUPS = ("alias", "prose", "omit")
@@ -35,12 +36,22 @@ def compare(archives):
     samples = {}
     tables = {}
     reference = None
-    for model in (*MODELS, "current"):
+    routing = Counter()
+    for model in (*MODELS, "current", "hybrid"):
         if model == "current":
             rows = [
                 dict(row, raw=rules(Item(category=row["category"], text=row["text"])))
                 for row in archives["rules"]["rows"]
             ]
+        elif model == "hybrid":
+            rows = []
+            for row in archives["varied"]["rows"]:
+                sample = samples[row["id"]]
+                route, reason = Hybrid.decision(Item(category=row["category"], text=row["text"]))
+                routing[route] += 1
+                sample.update(route=route, reason=reason)
+                source_model = "current" if route == "rules" else "varied"
+                rows.append(dict(row, raw=sample["outputs"][source_model]["raw"]))
         else:
             rows = archives[model]["rows"]
         source = {r["id"]: {k: r[k] for k in ("group", "text", "category", "gold")} for r in rows}
@@ -80,6 +91,7 @@ def compare(archives):
         counts[item["movement"]] += 1
     return dict(
         tables=tables,
+        routing={k: routing[k] for k in ("rules", "adapter")},
         movements={k: counts[k] for k in ("up", "same", "down")},
         samples=sorted(samples.values(), key=lambda row: row["id"]),
     )

@@ -871,7 +871,7 @@ function productForms(data) {
 }
 
 function wordingComparison(data) {
-  const labels = { rules:"原标签规则", current:"现标签规则", base:"Qwen 基座", mps:"初版 LoRA", original:"原措辞组", varied:"改写组" };
+  const labels = { rules:"原标签规则", current:"现标签规则", base:"Qwen 基座", mps:"初版 LoRA", original:"原措辞组", varied:"改写组", hybrid:"规则 + 改写组" };
   const groups = { all:"全部", alias:"别名标签", prose:"自然文案", omit:"应省略售价" };
   const moves = {up:"提高", same:"持平", down:"下降"};
   const pct = m => (200 * m.correct / (m.predicted + m.gold)).toFixed(2) + "%";
@@ -897,6 +897,7 @@ function wordingComparison(data) {
     </div>
     <p>两组从同一基座各训练 192 步，目标字段不变。固定步数为后续复跑对照。30 个新细分类目各 1 条虚构资料。表中百分比为业务校验前的字段级 Micro-F1。现标签规则已针对本组斜杠分隔样本修正，原规则与模型均保留归档结果。</p>
     <div class="scroll"><table><thead><tr><th>方案</th><th>全部</th><th>别名标签</th><th>自然文案</th><th>应省略售价</th><th>合规且未填价</th><th>命中 / 预测 / 标注</th></tr></thead><tbody id="wording-stats">${rows}</tbody></table></div>
+    <p id="route-count">混合回放 · 规则直出 ${data.routing.rules} 条，使用改写组 LoRA ${data.routing.adapter} 条。按当前分流逻辑选择已有输出，未在线推理。</p>
     <p>原措辞组 → 改写组　·　按单条 F1 比较，持平也可能抽错。省略售价要求输出符合字段规范且没有价格键。</p>
     <div id="wording-moves" class="row">
       <button data-move="all" aria-pressed="true">全部 ${data.samples.length}</button>
@@ -904,6 +905,9 @@ function wordingComparison(data) {
     </div>
     <div class="row">
       <select aria-label="测试分组" id="wording-group">${Object.entries(groups).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
+      <select aria-label="混合方案分流" id="wording-route">
+        <option value="all">全部分流</option><option value="rules">规则直出</option><option value="adapter">调用 LoRA</option>
+      </select>
       <select aria-label="测试商品" id="wording-case"></select>
     </div>
     <div id="wording-example" aria-live="polite"></div>
@@ -920,7 +924,7 @@ function wordingComparison(data) {
       point.disabled = false;
     }
   });
-  const group = $("wording-group"), item = $("wording-case");
+  const group = $("wording-group"), item = $("wording-case"), route = $("wording-route");
   function draw() {
     const current = data.samples.find(s => s.id === item.value);
     if (!current) {
@@ -943,10 +947,12 @@ function wordingComparison(data) {
     $("wording-example").innerHTML = `<div class="wording-source"><b>${esc(current.id)} · ${groups[current.group]} · ${moves[current.movement]}</b>
       <p>${esc(current.text)}</p><details><summary>查看标注</summary><pre>${esc(JSON.stringify(current.gold,null,2))}</pre></details></div>
       <div class="wording-pair">${detail("original")}${detail("varied")}</div>
+      <section class="wording-route-note"><b>混合方案 · ${current.route === "rules" ? "规则直出" : "调用 LoRA"}</b>
+        <p>${esc(current.reason)}</p>${detail("hybrid")}</section>
       <details><summary>对照两版标签规则、基座和初版 LoRA</summary>${detail("rules")}${detail("current")}${detail("base")}${detail("mps")}</details>`;
   }
   function filter() {
-    const subset=data.samples.filter(s => (group.value==="all" || s.group===group.value) && (movement==="all" || s.movement===movement));
+    const subset=data.samples.filter(s => (group.value==="all" || s.group===group.value) && (movement==="all" || s.movement===movement) && (route.value==="all" || s.route===route.value));
     item.innerHTML = subset.map(s => `<option value="${esc(s.id)}">${esc(s.id)} · ${esc(s.gold["商品名称"])}</option>`).join("");
     item.disabled = !subset.length;
     draw();
@@ -960,6 +966,7 @@ function wordingComparison(data) {
     filter();
   };
   group.onchange = filter;
+  route.onchange = filter;
   item.onchange = draw;
   filter();
 }

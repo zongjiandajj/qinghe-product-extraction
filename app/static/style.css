@@ -764,3 +764,14 @@ th {
 #amount-check .uncertain { color: #8e381a; }
 
 .legend.locating:before { display: none; }
+
+.wording-route-note {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--green);
+  padding: 16px;
+  background: #f3f9f6;
+  border-radius: 10px;
+  margin-top: 16px;
+}
+.wording-route-note > b { color: var(--green); }
+.wording-route-note p { margin: 6px 0 12px; }
