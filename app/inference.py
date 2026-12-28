@@ -2,7 +2,7 @@ import json
 import re
 from pathlib import Path
 
-from app.domain import clean, inspect, prompt, rules, schema, tagged
+from app.domain import clean, inspect, prompt, rules, schema, segments, tagged
 
 REPO = "Qwen/Qwen2.5-0.5B-Instruct"
 REV = "7ae557604adf67be50417f59c2c2f167def9a775"
@@ -69,7 +69,7 @@ class Hybrid:
 
     def select(self, item):
         text = clean(item.text)
-        parts = [p for p in re.split(r"[;|\n。]", text) if p.strip()]
+        parts = segments(text)
         pairs = tagged(text)
         # One recognized, unique key per segment. Never discard a free-text tail.
         if (

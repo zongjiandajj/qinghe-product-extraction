@@ -91,9 +91,17 @@ def prompt(item):
     ]
 
 
+# Keep price alternatives, sizes, model numbers and URL paths in their values.
+SEGMENT = re.compile(r"[;|\n。]|/(?=[ \t]*[\u4e00-\u9fff]{1,12}[ \t]*:)")
+
+
+def segments(text):
+    return [part for part in SEGMENT.split(clean(text)) if part.strip()]
+
+
 def tagged(text):
     pairs = {}
-    for part in re.split(r"[;|\n。]", clean(text)):
+    for part in segments(text):
         pair = re.fullmatch(r"\s*([^:]{1,12}?)\s*:\s*(.+?)\s*", part)
         if pair:
             key, val = pair.groups()
@@ -205,7 +213,7 @@ def evidence_start(text, key, value):
             re.search(r"\d$|\d[.,]$|[+-]$", prefix) or re.match(r"\d|[.,]\d|美元|折|%", suffix)
         ):
             continue
-        label = re.search(r"(?:^|[;|。\n])\s*([^:;|。\n]{1,12}?)\s*:\s*$", prefix)
+        label = re.search(r"(?:^|[;|。\n/])\s*([^:;|。\n/]{1,12}?)\s*:\s*$", prefix)
         name = ALIASES.get(label[1], label[1]) if label else None
         candidates.append((name != key, match.start()))
     if not candidates:
@@ -302,7 +310,7 @@ def review_candidates(item, raw):
                 # is insufficient. Require this literal label and value.
                 if not any(
                     re.fullmatch(rf"\s*{re.escape(key)}\s*:\s*{re.escape(value)}\s*", part)
-                    for part in re.split(r"[;|\n。]", clean(item.text))
+                    for part in segments(item.text)
                 ):
                     raise
                 aliases[key] = target

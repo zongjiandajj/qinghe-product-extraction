@@ -190,12 +190,13 @@ def exercise(port, shots):
             page.locator(".paired a").click()
         assert json.loads(report.value.path().read_text())["adapter"]["stable"] == 13
         click("措辞实验 · 30 条")
-        expect(page.locator("#wording-stats tr")).to_have_count(5)
+        expect(page.locator("#wording-stats tr")).to_have_count(6)
         expect(page.locator("#wording-case option")).to_have_count(30)
         expect(page.locator("#wording-example")).to_contain_text("风竹凉水杯")
         page.set_viewport_size({"width": 1440, "height": 990})
         expect(page.locator("#wording-stats")).to_contain_text("36.75%")
         expect(page.locator("#wording-stats")).to_contain_text("80.48%")
+        expect(page.locator("#wording-stats")).to_contain_text("65.38%")
         capture("wording")
         for point, steps in (
             ("192", "192 步 → 改写组 192 步"),
@@ -270,6 +271,16 @@ def exercise(port, shots):
         expect(page.locator("#review .notice")).to_contain_text("核实唯一售价")
         expect(page.locator("#export")).to_be_disabled()
         capture("price-range")
+        click("＋ 新建任务")
+        page.select_option("#category", "服饰")
+        page.fill("#input", "名称：风衣外套／品类：风衣 / 尺码：165/88A / 型号：A/B / 售价：59元")
+        click("开始抽取 →")
+        expect(page.locator('[name="商品名称"]')).to_have_value("风衣外套")
+        expect(page.locator('[name="尺码"]')).to_have_value("165/88A")
+        expect(page.locator('[name="型号"]')).to_have_value("A/B")
+        expect(page.locator('[name="价格"]')).to_have_value("59元")
+        click("确认入库 ✓")
+        expect(page.locator("#review .status")).to_have_text("已入库")
         assert not errors, errors
         print("OK", port)
         browser.close()

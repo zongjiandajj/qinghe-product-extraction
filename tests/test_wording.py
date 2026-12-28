@@ -1,6 +1,8 @@
 import json
+import re
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -8,6 +10,14 @@ from app.domain import Item, clean, schema
 from scripts.dataset import read, verify
 from scripts.train import training_rows
 from scripts.wording import rephrase
+
+
+def archived_score(rows):
+    """Reproduce post-validation metrics with the original label separator."""
+    from scripts.evaluate import score
+
+    with patch("app.domain.SEGMENT", re.compile(r"[;|\n。]")):
+        return score(rows)
 
 
 def test_paired_training_inputs():
@@ -55,12 +65,20 @@ def test_paired_report_validates_rows_and_recomputes_archives(tmp_path):
         result = client.get("/api/wording").raise_for_status().json()
         assert client.get("/api/jobs").json() == []
     assert len(result["samples"]) == sum(result["movements"].values()) == 30
+    changed_ids = [
+        row["id"]
+        for row in result["samples"]
+        if row["outputs"]["rules"]["raw"] != row["outputs"]["current"]["raw"]
+    ]
+    assert changed_ids == ["U02", "U14", "U23"]
+    current = result["tables"]["current"]["all"]
+    assert (current["correct"], current["predicted"], current["gold"]) == (85, 86, 174)
     for model, saved in archives.items():
         rows = saved["rows"]
         assert [
             {k: r[k] for k in ("id", "group", "category", "text", "gold")} for r in rows
         ] == read("unseen")
-        assert score(rows) == saved["metrics"]
+        assert archived_score(rows) == saved["metrics"]
         for group, stats in result["tables"][model].items():
             selected = [row for row in rows if group == "all" or row["group"] == group]
             m = score(selected)
@@ -132,7 +150,6 @@ def test_fixed_steps_pair_identical_training_runs_and_frozen_inputs(tmp_path, mo
     from fastapi.testclient import TestClient
 
     from app.main import create_app
-    from scripts.evaluate import score
     from scripts.train import run
 
     with pytest.raises(ValueError):
@@ -152,7 +169,7 @@ def test_fixed_steps_pair_identical_training_runs_and_frozen_inputs(tmp_path, mo
     assert history(first) == history(repeat)
     extra = json.loads((root / f"wording-{mode}-{step}.json").read_text())
     assert extra["settings"]["adapter"] == f"runs/matched/{mode}/step-{step}"
-    assert score(extra["rows"]) == extra["metrics"]
+    assert archived_score(extra["rows"]) == extra["metrics"]
     with TestClient(create_app(tmp_path / "db", kind="rules")) as client:
         assert client.get("/api/wording?checkpoint=128").status_code == 422
         report = client.get(f"/api/wording?checkpoint={step}").raise_for_status().json()

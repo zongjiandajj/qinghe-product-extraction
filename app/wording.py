@@ -6,7 +6,7 @@ from collections import Counter
 from jsonschema import Draft202012Validator
 
 from app.diagnostics import replay
-from app.domain import parse, schema
+from app.domain import Item, parse, rules, schema
 
 MODELS = ("rules", "base", "mps", "original", "varied")
 GROUPS = ("alias", "prose", "omit")
@@ -35,8 +35,14 @@ def compare(archives):
     samples = {}
     tables = {}
     reference = None
-    for model in MODELS:
-        rows = archives[model]["rows"]
+    for model in (*MODELS, "current"):
+        if model == "current":
+            rows = [
+                dict(row, raw=rules(Item(category=row["category"], text=row["text"])))
+                for row in archives["rules"]["rows"]
+            ]
+        else:
+            rows = archives[model]["rows"]
         source = {r["id"]: {k: r[k] for k in ("group", "text", "category", "gold")} for r in rows}
         if (
             not source
