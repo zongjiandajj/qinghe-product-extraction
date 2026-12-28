@@ -720,7 +720,7 @@ th {
 .wording-source { background:#eef6f2; padding:16px; border-radius:12px; overflow-wrap:anywhere; }
 .wording-source p { color:inherit; margin:8px 0; }
 .wording-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr)); gap:14px; margin-top:14px; }
-#wording-example article { padding:16px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; min-width:0; }
+#interference-detail article, #wording-example article { padding:16px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; min-width:0; }
 #wording-example ul { padding-left:18px; }
 #wording-moves [aria-pressed=true] { color:white; background:var(--green); }
 #wording-moves button { padding:8px 12px; }
@@ -775,3 +775,7 @@ th {
 }
 .wording-route-note > b { color: var(--green); }
 .wording-route-note p { margin: 6px 0 12px; }
+
+#interference-detail { margin-top:14px; }
+#interference-detail mark { background:#ffe5a4; color:#614011; }
+#interference-detail pre { white-space:pre-wrap; overflow-wrap:anywhere; }

@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.diagnostics import replay
+from app.distractions import report as distraction_report
 from app.domain import COMMON, EXTRA, REQUIRED, Item, schema
 from app.forms import report as forms_report
 from app.inference import REPO, engine
@@ -117,6 +118,10 @@ def create_app(path=None, predict=None, kind=None):
             k: json.loads((ROOT / "docs/results" / f"{prefix}{k}.json").read_text())
             for k in ("rules", "base", "adapter")
         }
+
+    @api.get("/api/distractions")
+    def distractions():
+        return distraction_report(ROOT / "docs/results/distractions")
 
     @api.get("/api/wording")
     def wording(checkpoint: Literal["best", "96", "192"] = "best"):

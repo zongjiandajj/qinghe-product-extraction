@@ -256,6 +256,29 @@ def exercise(port, shots):
             assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
             if width == 390:
                 capture("wording-mobile")
+        click("干扰金额 · 12 组")
+        expect(page.locator("#distractor tbody tr")).to_have_count(4)
+        expect(page.locator("#distractor")).to_contain_text("82.61%")
+        expect(page.locator("#interference-id option")).to_have_count(12)
+        page.select_option("#interference-id", "D04")
+        after = page.locator("#interference-detail article").last
+        expect(after).to_contain_text("18美元")
+        expect(after).to_contain_text("未填写")
+        after.locator("summary").click()
+        expect(after.locator("pre")).to_contain_text("18美元")
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 940})
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+        if shots:
+            page.locator("#distractor").screenshot(path=shots / "distractions.png")
+        page.select_option("#interference-model", "hybrid")
+        page.select_option("#interference-id", "D01")
+        expect(page.locator("#interference-detail")).to_contain_text("规则直出")
+        expect(page.locator("#interference-detail")).to_contain_text("调用 LoRA")
+        with page.expect_download() as file:
+            page.locator("#distractor a").click()
+        assert json.loads(file.value.path().read_text())["varied"]["all"]["review_ok"] == 9
+        page.set_viewport_size({"width": 320, "height": 844})
         click("模板留出集 · 12 条")
         expect(page.locator("#metrics")).to_contain_text("95.92%")
         page.set_viewport_size({"width": 1440, "height": 990})

@@ -4,3 +4,4 @@
 !app/*.py
 !app/static/*
 !docs/results/*.json
+!docs/results/distractions/*.json

@@ -971,7 +971,48 @@ function wordingComparison(data) {
   filter();
 }
 
-const splits = ["test","challenge","pairs","forms","wording"];
+function distractionPanel(data) {
+  const labels = {rules:"标签规则", original:"原措辞组", varied:"改写组", hybrid:"规则 + 改写组"};
+  const cell = (title, value) => `<td data-label="${title}">${value}</td>`;
+  const rows = Object.entries(labels).map(([key,label]) => {
+    const m = data[key];
+    return `<tr><td>${label}</td>${cell("原始售价", m.all.raw_ok + " / 12")}
+      ${cell("有价组", m.priced.raw_ok + " / 6")}${cell("无价组", m.omitted.raw_ok + " / 6")}
+      ${cell("复核候选", m.all.review_ok + " / 12")}${cell("整条完全正确", m.all.exact + " / 12")}
+      ${cell("原始字段 F1", (m.metrics.f1 * 100).toFixed(2) + "%")}</tr>`;
+  }).join("");
+  const options = data.varied.pairs.map(p => `<option value="${p.id}">${p.id} · ${esc(p.gold["商品名称"])}</option>`).join("");
+  $("metrics").innerHTML = `<section class="card paired wording" id="distractor">
+    <div class="row spread"><h2>多一笔无关金额，售价会跟着变吗？</h2>
+      <a href="/api/distractions" download="distractions.json">下载逐条结果 JSON ↓</a></div>
+    <p>同一件虚构商品，只多写一笔原价、运费等金额。每组两次都答对才得分。售价按原文核对，未给售价时应省略。字段名不合规或解析失败均不算正确。</p>
+    <div class="scroll"><table><thead><tr><th>方案</th><th>原始售价</th><th>有价组</th><th>无价组</th>
+      <th>复核候选售价</th><th>整条完全正确</th><th>原始字段 F1</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p>混合方案有 ${data.hybrid.rules} / 24 条走规则，其余调用改写组 LoRA。整条完全正确要求原始输出的所有字段和值都与标注一致。复核候选仍需人工确认。</p>
+    <div class="row"><label for="interference-model">方案</label>
+      <select id="interference-model">${Object.entries(labels).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
+      <label for="interference-id">对照商品</label><select id="interference-id">${options}</select></div>
+    <div id="interference-detail" aria-live="polite"></div>
+  </section>`;
+  const model = $("interference-model"), picker = $("interference-id");
+  const price = obj => obj === null ? "未通过字段校验" : esc(obj["价格"] ?? "未填写");
+  function render() {
+    const p = data[model.value].pairs.find(x => x.id === picker.value);
+    $("interference-detail").innerHTML = `<div class="wording-source"><b>目标售价 · ${esc(p.gold["价格"] ?? "应省略")}</b>
+      <p>${esc(p.text)}<mark>；${esc(p.extra)}</mark></p>
+      <small>黄色部分只出现在第二条资料中。两条的目标字段相同。</small>
+      <details><summary>完整标注</summary><pre>${esc(JSON.stringify(p.gold,null,2))}</pre></details></div>
+      <div class="wording-pair">${p.sides.map((s,i)=>`<article><b>${i?"追加金额后":"原资料"} · ${s.route ? (s.route === "rules" ? "规则直出":"调用 LoRA") : labels[model.value]}</b>
+        <p>原始售价　${price(s.raw)} · ${s.raw_ok ? "正确":"未通过"}</p>
+        <p>复核候选　${price(s.review)} · ${s.review_ok ? "正确":"未通过"}</p>
+        <details><summary>原始输出</summary><pre>${esc(s.output)}</pre></details></article>`).join("")}</div>`;
+  }
+  model.value = "varied";
+  model.onchange = picker.onchange = render;
+  render();
+}
+
+const splits = ["test","challenge","pairs","forms","wording","distractions"];
 let split = "test";
 for (const id of splits)
   $(id).onclick = guard(async () => {
@@ -982,11 +1023,12 @@ let benchmarkRequest = 0;
 async function benchmark(checkpoint = "best") {
   const request = ++benchmarkRequest;
   const selected = split, visit = nonce;
-  const paths = {forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
+  const paths = {distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
   const data = await api(paths[selected] || "benchmarks?split=" + selected);
   if (request !== benchmarkRequest || split !== selected || visit !== nonce) return;
   for (const id of splits)
     $(id).classList.toggle("active", selected === id);
+  if (selected === "distractions") return distractionPanel(data);
   if (selected === "wording") return wordingComparison(data);
   if (selected === "forms") return productForms(data);
   if (selected === "pairs") return pricePairs(data);
