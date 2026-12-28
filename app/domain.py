@@ -31,12 +31,32 @@ ALIASES = {
 }
 UNKNOWN = {"未知", "无", "暂无", "待定", "未提供", "不详", "null", "-", "待确认"}
 MONEY = r"(?:(?:人民币|[¥￥])[ \t]*)?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?(?:[ \t]*(?:元|CNY))?"
+EXCLUDED_LABELS = {
+    "原价": "历史或参考金额",
+    "划线价": "历史或参考金额",
+    "吊牌价": "历史或参考金额",
+    "建议零售价": "历史或参考金额",
+    "运费": "配送费用",
+    "快递费": "配送费用",
+    "邮费": "配送费用",
+    "定金": "分期或预付金额",
+    "订金": "分期或预付金额",
+    "尾款": "分期或预付金额",
+    "优惠券": "优惠金额",
+    "优惠": "优惠金额",
+    "返现": "优惠金额",
+    "赠品": "赠品金额",
+}
 SALE = re.compile(
-    rf"(?:售价|现价|价格|到手价|报价|单价|成交价|券后价)[ :为是]*({MONEY})(?!\d|[.,]\d)"
+    rf"(?P<label>{'|'.join(EXCLUDED_LABELS)}|售价|现价|价格|到手价|报价|单价|成交价|券后价)"
+    rf"[ :为是]*(?P<qualifier>大约|约为|约|低至|在|预计)?[ :]*(?P<amount>{MONEY})(?!\d|[.,]\d)"
 )
 NON_SALE = re.compile(
-    r"(?:原价|划线价|运费|邮费|订金|定金|尾款|赠品|建议零|推荐零|参考零|建议|推荐|参考|最低|最高|起步|预估|美元|\$|非|不是|并非)[ :为是]*$"
+    r"(?:历史|原来|原先|原始|原有|原|之前|此前|旧|活动前|调整前|平时|成本|批发|进货|采购|出厂|"
+    r"原价|划线价|运费|邮费|订金|定金|尾款|赠品|建议零|推荐零|参考零|建议|推荐|参考|最低|最高|"
+    r"起步|预估|美元|\$|非|不是|并非|不能按|不按)[ :为是]*$"
 )
+RETRACTED = re.compile(r"\s*(?:已|已被)?(?:作废|无效|有误|写错|取消|错误|待确认|待定)")
 OPEN_PRICE = re.compile(rf"\s*(?:[-~—–至到或/、]\s*{MONEY}|起(?:售|步)?|以上|以下|左右|上下|以内)")
 FOREIGN_OR_RATE = re.compile(
     r"\s*(?:美元|美金|港元|港币|欧元|日元|英镑|韩元|USD|HKD|EUR|JPY|GBP|折|%)", re.I
@@ -162,32 +182,46 @@ def normalize(k, v):
 
 
 def sale_evidence(text):
-    """Collect complete sale quotes only. Never salvage one endpoint of a range."""
-    offers, uncertain = [], []
+    """Report the label and exact amount even when no model prediction survives."""
+    offers, uncertain, notes = [], [], []
     for match in SALE.finditer(text):
-        if NON_SALE.search(text[: match.start()]):
-            continue
-        tail = text[match.end() :]
-        quote = match[1]
-        if FOREIGN_OR_RATE.match(tail):
-            continue
+        label, quote = match["label"], match["amount"]
+        start, end = match.span("amount")
+        tail = text[end:]
+        foreign = FOREIGN_OR_RATE.match(tail)
         interval = OPEN_PRICE.match(tail)
-        if interval:
-            end = match.end() + interval.end()
-            uncertain.append(
-                {"quote": text[match.start(1) : end], "start": match.start(1), "end": end}
-            )
-            continue
-        if not re.search("人民币|¥|元|CNY", quote) and re.match(
+        if foreign:
+            end += foreign.end()
+        elif interval:
+            end += interval.end()
+        span = dict(quote=text[start:end], start=start, end=end)
+        kind = "excluded"
+        if label in EXCLUDED_LABELS:
+            reason = EXCLUDED_LABELS[label]
+        elif prefix := NON_SALE.search(text[: match.start()]):
+            label = prefix[0] + label
+            reason = "历史、参考或受限报价"
+        elif RETRACTED.match(tail):
+            reason = "报价已撤回或未确认"
+        elif foreign:
+            reason = "外币或折扣比例"
+        elif interval or match["qualifier"]:
+            uncertain.append(span)
+            kind, reason = "uncertain", "区间或非固定报价"
+        elif not re.search("人民币|¥|元|CNY", quote) and re.match(
             r"[A-Za-z\u4e00-\u9fff]", tail.lstrip(" ")
         ):
-            continue
-        try:
-            normalize("价格", quote)
-        except ValueError:
-            continue
-        offers.append(dict(quote=quote, start=match.start(1), end=match.end(1)))
-    return offers, uncertain
+            reason = "金额单位不明确"
+        else:
+            try:
+                normalize("价格", quote)
+            except ValueError:
+                reason = "金额超出范围"
+            else:
+                offers.append(span)
+                kind, reason = "offer", "明确人民币报价"
+        notes.append(dict(span, label=label, kind=kind, reason=reason))
+    return offers, uncertain, notes
 
 
 def distinct_values(key, candidates):
@@ -235,7 +269,7 @@ def inspect(item, raw):
     ):
         issues.append("资料含疑似指令，请退回核实")
         obj = {}
-    offers, uncertain = sale_evidence(text)
+    offers, uncertain, amounts = sale_evidence(text)
     evidence = {}
     values = {}
     for k, v in obj.items():
@@ -283,6 +317,7 @@ def inspect(item, raw):
         evidence=evidence,
         issues=issues,
         conflicts=conflicts,
+        amounts=amounts,
         missing=missing,
         required_missing=[k for k in REQUIRED[item.category] if k in missing],
     )

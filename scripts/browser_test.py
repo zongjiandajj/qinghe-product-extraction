@@ -281,6 +281,33 @@ def exercise(port, shots):
         expect(page.locator('[name="价格"]')).to_have_value("59元")
         click("确认入库 ✓")
         expect(page.locator("#review .status")).to_have_text("已入库")
+        click("＋ 新建任务")
+        page.select_option("#category", "杯壶")
+        page.fill(
+            "#input",
+            "🎒清单；品名：临江茶杯；品类：茶杯；容量：280mL；原售价：169元；运费：8元；现价：99元；报价：20美元",
+        )
+        click("开始抽取 →")
+        expect(page.locator('[name="价格"]')).to_have_value("99元")
+        page.locator("#amount-check summary").click()
+        amounts = page.locator("#amount-check button")
+        expect(amounts).to_have_count(4)
+        expect(amounts.nth(0)).to_contain_text("原售价")
+        expect(amounts.nth(1)).to_contain_text("配送费用")
+        expect(amounts.nth(3)).to_contain_text("20美元")
+        price_mark = page.locator("#quote mark")
+        for i, value in enumerate(("169元", "8元", "99元", "20美元")):
+            amounts.nth(i).click()
+            expect(price_mark).to_have_text(value)
+            expect(page.locator('[name="价格"]')).to_have_value("99元")
+        expect(page.locator(".legend")).to_contain_text("外币或折扣比例")
+        page.set_viewport_size({"width": 320, "height": 844})
+        capture("amount-mobile")
+        page.set_viewport_size({"width": 1440, "height": 990})
+        capture("amount")
+        page.locator('[name="价格"]').fill("169元")
+        click("校验草稿")
+        expect(page.locator("#review .notice")).to_contain_text("请摘录有明确售价标签")
         assert not errors, errors
         print("OK", port)
         browser.close()

@@ -469,11 +469,45 @@ function renderList() {
         }),
     );
 }
-function highlight(r, focus) {
+function amountPanel(report) {
+  if (!report?.amounts?.length) return "";
+  const labels = { offer:"候选", excluded:"排除", uncertain:"待核实" };
+  return `<details id="amount-check"><summary>核对金额 · ${report.amounts.length} 处</summary>
+    <p>点击定位金额。候选仍需通过冲突和字段校验，点击不会修改售价。</p>
+    ${report.amounts.map((note,i) =>
+      `<button type="button" data-amount="${i}" aria-pressed="false">
+        <span>${esc(note.label)} · <b>${esc(note.quote)}</b></span>
+        <small class="${note.kind}">${labels[note.kind]} · ${esc(note.reason)}</small>
+      </button>`
+    ).join("")}
+  </details>`;
+}
+function amountEvents(r, report) {
+  const panel = $("amount-check");
+  if (!panel) return;
+  panel.ontoggle = () => { if (panel.isConnected && !panel.open) highlight(r); };
+  panel.onclick = e => {
+    const button = e.target.closest("[data-amount]");
+    if (!button) return;
+    const note = report.amounts[Number(button.dataset.amount)];
+    if (button.getAttribute("aria-pressed") === "true") return highlight(r);
+    highlight(r, "价格", note);
+    button.setAttribute("aria-pressed", "true");
+    $("quote").querySelector("mark")?.scrollIntoView({block:"nearest"});
+  };
+}
+
+function highlight(r, focus, note = null) {
+  $("amount-check")?.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
   // API offsets count Unicode code points. String.slice uses UTF-16 units.
   const source = Array.from(r.source);
   const report = r.record || r.report;
-  const spans = [
+  const legend = $("source").querySelector(".legend");
+  legend.classList.toggle("locating", Boolean(note));
+  legend.textContent = note ? note.label + " · " + note.reason + "，点击同一行恢复全部标注。" :
+    report?.conflicts?.价格?.length ? "绿色为已匹配字段，橙色下划线标出冲突或非固定售价。请退回核实。" :
+    "绿色标注为已匹配的原文片段";
+  const spans = note ? [["价格", note, note.kind !== "offer"]] : [
     ...Object.entries(report?.evidence || {}),
     ...Object.entries(report?.conflicts || {}).flatMap(([key, entries]) =>
       entries.map((span) => [key, span, true]),
@@ -505,16 +539,14 @@ function render() {
     esc(names[r.model] || "等待执行") +
     "</span><span>" +
     (r.ms == null ? "" : r.ms + " ms") +
-    "</span></div><details><summary>查看原始输入</summary><pre>" +
+    "</span></div>" + amountPanel(report) +
+    "<details><summary>查看原始输入</summary><pre>" +
     esc(r.text) +
     "</pre></details><details><summary>抽取原始输出</summary><pre>" +
     esc(r.raw || "暂无输出") +
     '</pre></details><details id="audit"><summary>处理记录</summary><pre id="events"></pre></details>';
-  if (report?.conflicts?.价格?.length) {
-    $("source").querySelector(".legend").textContent =
-      "绿色为已匹配字段，橙色下划线标出冲突或非固定售价。请退回核实。";
-  }
   highlight(r);
+  amountEvents(r, report);
   $("audit").ontoggle = guard(async (e) => {
     if (!e.target.open) return;
     const rows = await api("items/" + r.id + "/events");

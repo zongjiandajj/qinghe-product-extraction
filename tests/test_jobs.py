@@ -440,3 +440,21 @@ def test_review_summary_uses_candidate_not_generated_alias(tmp_path):
         assert decision(c, row, fields=json.loads(rules(Item(**examples[0])))).is_success
         data = c.get(f"/api/jobs/{job}/summary").json()
         assert data["rows"][0]["changes"] == dict(added=["包装"], changed=["商品卖点"], removed=[])
+
+
+def test_only_the_current_offer_survives_preview_approval_and_export(client):
+    source = "名称：竹纹杯；品类：茶杯；容量：350ml；原售价：199元；运费：8元；现价：159元"
+    job = submit(client, [dict(category="杯壶", text=source)])
+    item = wait(client, job)[0]
+    assert [row["kind"] for row in item["report"]["amounts"]] == ["excluded", "excluded", "offer"]
+    for price in ["199元", "8元"]:
+        fields = dict(quotes(item), 价格=price)
+        body = dict(version=item["version"], fields=fields)
+        preview = (
+            client.post(f"/api/items/{item['id']}/preview", json=body).raise_for_status().json()
+        )
+        assert not preview["approvable"]
+        assert decision(client, item, fields=fields).status_code == 422
+    assert decision(client, item, fields=quotes(item)).is_success
+    exported = client.get(f"/api/jobs/{job}/export").raise_for_status().json()
+    assert exported[0]["价格"] == "159.00" and "amounts" not in exported[0]
