@@ -452,6 +452,23 @@ def exercise(port, shots):
         expect(page.locator("#export")).to_be_disabled()
         capture("price-range")
         click("＋ 新建任务")
+        page.select_option("#category", "杯壶")
+        page.fill(
+            "#input",
+            "品名：松雨水杯；品类：水杯；容量：480ml；售价：129元；备注：🎒现价１１９元已作废吗？",
+        )
+        click("开始抽取 →")
+        expect(page.locator("#review .notice")).to_contain_text("报价状态尚未确认", timeout=90000)
+        for width in (320, 390, 1400):
+            page.set_viewport_size({"width": width, "height": 860})
+            expect(page.locator("#quote mark.conflict")).to_have_text(["129元", "119元"])
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator('[name="价格"]').fill("129元")
+        click("校验草稿")
+        expect(page.locator("#review .notice")).to_contain_text("请核实唯一售价")
+        expect(page.locator("#export")).to_be_disabled()
+        page.set_viewport_size({"width": 390, "height": 844})
+        click("＋ 新建任务")
         page.select_option("#category", "服饰")
         page.fill("#input", "名称：风衣外套／品类：风衣 / 尺码：165/88A / 型号：A/B / 售价：59元")
         click("开始抽取 →")

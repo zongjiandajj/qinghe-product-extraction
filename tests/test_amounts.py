@@ -101,3 +101,45 @@ def test_only_withdrawn_label_is_not_a_price():
     item = Item(category="服饰", text="售价：99元已作废")
     assert "价格" not in json.loads(rules(item))
     assert "价格" in check(item.text)["required_missing"]
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "已作废吗",
+        "已作废？",
+        "取消后待定",
+        "待确认",
+        "无效还是有效",
+        "是否有效",
+        "还没确认",
+        "待定",
+    ],
+)
+@pytest.mark.parametrize("before", [True, False])
+def test_unclear_status_in_a_note_blocks_otherwise_valid_price(suffix, before):
+    note = "备注：现价119元" + suffix
+    text = "；".join([note, "售价：129元"] if before else ["售价：129元", note])
+    result = check(text, "129元")
+    assert "价格" not in result["values"]
+    assert "价格" in result["required_missing"]
+    assert [s["quote"] for s in result["conflicts"]["价格"]] == (
+        ["119元", "129元"] if before else ["129元", "119元"]
+    )
+    assert [a["quote"] for a in result["amounts"] if a["kind"] == "uncertain"] == ["119元"]
+    assert any("尚未确认" in issue for issue in result["issues"])
+
+
+@pytest.mark.parametrize(
+    "text", ["报价88元吗？", "报价88元？", "现价88元对吗", "售价88元是不是写错了"]
+)
+def test_a_question_never_confirms_a_price(text):
+    report = check(text, "88元")
+    assert "价格" not in report["values"] and report["amounts"][0]["kind"] == "uncertain"
+
+
+@pytest.mark.parametrize("suffix", ["已作废", "已被取消", "无效", "有误", "写错了"])
+def test_explicit_retraction_in_a_sentence_does_not_mask_a_new_quote(suffix):
+    result = check(f"备注：现价119元{suffix}，实际售价129元。", "129元")
+    assert result["values"]["价格"] == "129.00"
+    assert [n["kind"] for n in result["amounts"]] == ["excluded", "offer"]

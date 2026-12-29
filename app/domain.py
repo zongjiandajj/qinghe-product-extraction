@@ -59,7 +59,13 @@ NON_SALE = re.compile(
 # Skip only a complete cancelled label. A pending, questioned or compound
 # amount must remain visible to conflict detection.
 CANCELLED_LABEL = re.compile(rf"{MONEY}\s*(?:已被|已)?(?:作废|无效|取消)")
-RETRACTED = re.compile(r"\s*(?:已|已被)?(?:作废|无效|有误|写错|取消|错误|待确认|待定)")
+# In free text, only an affirmative retraction ending the clause is conclusive.
+RETRACTION = r"(?:已被|已)?(?:作废|无效|有误|写错|取消|错误)"
+RETRACTED = re.compile(rf"[ \t]*{RETRACTION}了?[ \t]*(?=$|[,;|。!\n])")
+PENDING_PRICE = re.compile(
+    rf"[ \t]*(?:{RETRACTION}|待确认|待定|待核实|尚未确认|还没(?:有)?确认|未确认|是否|是不是|对吗|吗|[?])"
+)
+PENDING_REASON = "报价状态尚未确认"
 OPEN_PRICE = re.compile(rf"\s*(?:[-~—–至到或/、]\s*{MONEY}|起(?:售|步)?|以上|以下|左右|上下|以内)")
 FOREIGN_OR_RATE = re.compile(
     r"\s*(?:美元|美金|港元|港币|欧元|日元|英镑|韩元|USD|HKD|EUR|JPY|GBP|折|%)", re.I
@@ -207,7 +213,10 @@ def sale_evidence(text):
             label = prefix[0] + label
             reason = "历史、参考或受限报价"
         elif RETRACTED.match(tail):
-            reason = "报价已撤回或未确认"
+            reason = "报价已撤回或明确有误"
+        elif PENDING_PRICE.match(tail):
+            uncertain.append(span)
+            kind, reason = "uncertain", PENDING_REASON
         elif foreign:
             reason = "外币或折扣比例"
         elif interval or match["qualifier"]:
@@ -344,7 +353,12 @@ def inspect(item, raw):
             issues.append(f"{k} · {exc}")
     conflicts = {}
     if uncertain:
-        issues.append("价格 · 区间或非固定报价，请核实唯一售价")
+        reason = (
+            PENDING_REASON
+            if any(note["reason"] == PENDING_REASON for note in amounts)
+            else "区间或非固定报价"
+        )
+        issues.append(f"价格 · {reason}，请核实唯一售价")
         conflicts["价格"] = sorted(offers + uncertain, key=lambda p: p["start"])
     elif len(distinct_values("价格", [p["quote"] for p in offers])) > 1:
         conflicts["价格"] = offers

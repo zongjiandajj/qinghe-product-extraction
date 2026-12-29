@@ -824,3 +824,23 @@ def test_check_direct_download_without_the_database(client, tmp_path):
     paths[0].write_text('[{"价格":"1元","价格":"2元"}]')
     check = subprocess.run(args, capture_output=True, text=True)
     assert check.returncode == 1 and "核对失败" in check.stderr
+
+
+def test_uncertain_note_blocks_preview_approval_and_export(client):
+    text = "品名：松雨水杯；品类：水杯；容量：480ml；售价：129元；备注：🎒现价１１９元已作废吗？"
+    job = submit(client, [dict(category="杯壶", text=text)])
+    row = wait(client, job)[0]
+    fields = {**quotes(row), "价格": "129元"}
+    preview = (
+        client.post(
+            f"/api/items/{row['id']}/preview", json=dict(version=row["version"], fields=fields)
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert not preview["approvable"]
+    for span in row["report"]["conflicts"]["价格"]:
+        assert row["source"][span["start"] : span["end"]] == span["quote"]
+    assert decision(client, row, fields=fields).status_code == 422
+    assert client.get(f"/api/jobs/{job}/export").status_code == 409
+    assert decision(client, row, "reject", note="核实原价是否仍有效").is_success
