@@ -312,6 +312,47 @@ class Store:
                 finished=sum(r["status"] not in ("queued", "running") for r in rows),
             )
 
+    def reconciliation(self, job, *, export=False):
+        """Follow each slot to its last submission in a single read snapshot."""
+        with self.connect() as db:
+            require(db.execute("SELECT id FROM jobs WHERE id=?", (job,)).fetchone())
+            # Each edge is unique and strictly increases the item ID (DDL).
+            leaves = db.execute(
+                """WITH RECURSIVE chain(original, item, depth) AS (
+                       SELECT id,id,0 FROM items WHERE job=?
+                       UNION ALL
+                       SELECT c.original,r.replacement,c.depth+1
+                       FROM chain c JOIN corrections r ON r.original=c.item
+                   )
+                   SELECT c.original,c.depth,i.id,i.job,i.category,i.status,k.record
+                   FROM chain c JOIN items i ON i.id=c.item
+                   LEFT JOIN catalog k ON k.item=c.item
+                   WHERE NOT EXISTS (SELECT 1 FROM corrections r WHERE r.original=c.item)
+                   ORDER BY c.original""",
+                (job,),
+            ).fetchall()
+        rows, products = [], []
+        for position, leaf in enumerate(leaves, 1):
+            row = dict(leaf)
+            record = row.pop("record")
+            row["position"] = position
+            rows.append(row)
+            if record and row["status"] == "approved":
+                products.append(
+                    {
+                        "原条目": row["original"],
+                        "id": row["id"],
+                        "类目": row["category"],
+                        **json.loads(record)["values"],
+                    }
+                )
+        complete = bool(rows) and len(products) == len(rows)
+        if export:
+            if not complete:
+                raise Conflict("请先完成所有商品的复核和补交入库")
+            return products
+        return dict(total=len(rows), approved=len(products), complete=complete, rows=rows)
+
     def history(self, item):
         with self.connect() as db:
             require(db.execute("SELECT id FROM items WHERE id=?", (item,)).fetchone())

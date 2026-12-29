@@ -619,3 +619,47 @@ def test_manual_size_requires_independent_evidence(client):
         assert decision(client, row, fields=fields).status_code == 422
     assert decision(client, row, fields={**quotes(row), "尺码": "XL"}).is_success
     assert client.get(f"/api/jobs/{job}/export").json()[0]["尺码"] == "XL"
+
+
+def test_reconcile_multiple_siblings_and_repeated_returns(client):
+    import csv
+    from io import StringIO
+
+    job = submit(client, [examples[1], examples[0], examples[1]])
+    url = f"/api/jobs/{job}"
+    download = url + "/export?scope=resolved"
+    a, b, c = wait(client, job)
+    assert decision(client, b, fields=quotes(b)).is_success
+    for row in (a, c):
+        assert decision(client, row, "reject", note="请核价").is_success
+    a, _, c = wait(client, job)
+    assert client.get(download).status_code == 409
+
+    def replace(row, price):
+        text = examples[1]["text"] + f"；现价：{price}元"
+        return wait(client, correction(client, row, text).json()["id"])[0]
+
+    last = replace(c, 229)
+    assert decision(client, last, fields=quotes(last)).is_success
+    middle = replace(a, 200)
+    assert decision(client, middle, "reject", note="请再核价").is_success
+    first = replace(wait(client, middle["job"])[0], 219)
+    report = client.get(url + "/reconciliation").raise_for_status().json()
+    assert report["approved"] == 2 and not report["complete"]
+    assert [r["depth"] for r in report["rows"]] == [2, 0, 1]
+    assert [r["id"] for r in report["rows"]] == [first["id"], b["id"], last["id"]]
+    assert report["rows"][0]["job"] == first["job"]
+    assert all("text" not in r and "record" not in r for r in report["rows"])
+    assert client.get(download + "&format=csv").status_code == 409
+    assert decision(client, first, fields=quotes(first)).is_success
+    assert client.get(url + "/reconciliation").json()["complete"]
+    products = client.get(download).raise_for_status().json()
+    assert [r["原条目"] for r in products] == [a["id"], b["id"], c["id"]]
+    assert [r["价格"] for r in products] == ["219.00", "129.00", "229.00"]
+    stream = client.get(download + "&format=csv").content.decode("utf-8-sig")
+    assert [int(r["id"]) for r in csv.DictReader(StringIO(stream))] == [r["id"] for r in products]
+    assert [r["id"] for r in client.get(url + "/export").json()] == [b["id"]]
+    assert [r["status"] for r in wait(client, job)] == ["rejected", "approved", "rejected"]
+    assert client.get(url + "/export?scope=typo").status_code == 422
+    assert client.get("/api/jobs/unknown/reconciliation").status_code == 404
+    assert client.get("/api/jobs/unknown/export?scope=resolved").status_code == 404

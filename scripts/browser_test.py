@@ -133,6 +133,12 @@ def exercise(port, shots):
         capture("summary-mobile")
         page.set_viewport_size({"width": 320, "height": 700})
         assert panel.evaluate("el => el.scrollWidth <= el.clientWidth")
+        click("核对补交与整批导出 →")
+        expect(panel).to_contain_text("还有 2 件未入库")
+        expect(panel.locator("a")).to_have_count(0)
+        panel.locator("[data-close]").click()
+        click("复核小结")
+        expect(panel.locator("h2")).to_have_text("复核小结")
         page.select_option("#summary-field", "包装")
         expect(panel.locator("[data-item]")).to_have_count(1)
         page.select_option("#summary-kind", "rejected")
@@ -476,6 +482,25 @@ def exercise(port, shots):
         expect(page.locator(".revision")).to_contain_text("已补交 · 已入库")
         expect(page.locator("#review .status")).to_have_text("已退回")
         expect(page.locator("#export")).to_be_disabled()
+        click("复核小结")
+        click("核对补交与整批导出 →")
+        expect(panel).to_contain_text("已入库 1 / 1 件")
+        expect(panel.locator("[data-item]")).to_be_focused()
+        expect(panel).to_contain_text("补交 1 次")
+        capture("resolved")
+        for width in (390, 320):
+            page.set_viewport_size({"width": width, "height": 820})
+            assert panel.evaluate("el=>el.scrollWidth<=el.clientWidth")
+            if shots:
+                panel.screenshot(path=shots / f"resolved-{width}.png")
+        with page.expect_download() as completed:
+            panel.get_by_text("JSON ↓", exact=True).click()
+        product = json.loads(completed.value.path().read_text())[0]
+        assert product["价格"] == "109.00" and product["原条目"] != product["id"]
+        panel.locator("[data-item]").click()
+        expect(panel).to_be_hidden()
+        expect(page.locator("#review .status")).to_have_text("已入库")
+        click("返回原批次")
         click("查看补交批次")
         expect(page.locator("#review .status")).to_have_text("已入库")
         expect(page.locator("#export")).to_be_enabled()

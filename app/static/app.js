@@ -235,6 +235,7 @@ const reviewLabels = {
 let summaryURL;
 const summaryDialog = $("summary-dialog");
 summaryDialog.onclose = () => {
+  $("summary-title").textContent = "复核小结";
   URL.revokeObjectURL(summaryURL);
   $("summary-body").replaceChildren();
 };
@@ -253,6 +254,7 @@ $("summary").onclick = guard(async () => {
       <p>${data.counts.edited} 件修改 / ${data.comparable} 件有抽取候选的入库商品。手工补录另计。</p>
     </div>
     <p>按复核前后保留的原文片段比较，仅反映人工修改情况。重新打开可更新统计。</p>
+    ${data.counts.rejected ? '<button id="track-returns">核对补交与整批导出 →</button>' : ""}
     <div class="review-filters">
       <label>处理结果<select id="summary-kind">
         <option value="">全部结果（${data.total}）</option>
@@ -266,6 +268,7 @@ $("summary").onclick = guard(async () => {
     </div>
     <div id="summary-rows" aria-live="polite"></div>
     <a class="link" href="${summaryURL}" download="review-${esc(id)}.json">下载本次小结 JSON ↓</a>`;
+  if ($("track-returns")) $("track-returns").onclick = () => trackReturns(id);
   const labels = {added:"补充",removed:"清空",changed:"替换"};
   function draw() {
     const kind = $("summary-kind").value, field = $("summary-field").value;
@@ -290,6 +293,44 @@ $("summary").onclick = guard(async () => {
   draw();
   summaryDialog.showModal();
 });
+
+async function trackReturns(id) {
+  const button = $("track-returns");
+  button.disabled = true;
+  let data;
+  try {
+    data = await api("jobs/" + id + "/reconciliation");
+  } catch (e) {
+    button.disabled = false;
+    button.textContent = "查询失败，点击重试";
+    return;
+  }
+  if (!summaryDialog.open || !button.isConnected || job?.id !== id) return;
+  $("summary-title").textContent = "补交核对";
+  $("summary-body").innerHTML = `
+    <p class="muted">从批次 #${esc(id.slice(0,8))} 开始，按原顺序追踪每件商品。</p>
+    <div class="review-indicator ${data.complete ? "" : "waiting"}">
+      <strong>已入库 ${data.approved} / ${data.total} 件</strong>
+      <p>${data.complete ? "全部齐备。整批导出包含每件商品最后入库的版本，并附原条目编号。" :
+        "还有 " + (data.total-data.approved) + " 件未入库。点击对应行处理，全部入库后可整批导出。"}</p>
+    </div>
+    <div id="summary-rows">${data.rows.map(row =>
+      `<button type="button" data-job="${esc(row.job)}" data-item="${row.id}">
+        <span><b>${row.position}　${esc(row.category)} · ${esc(states[row.status])}</b>
+        <small>${row.depth ? "补交 " + row.depth + " 次" : "原件"} · 批次 #${esc(row.job.slice(0,8))}</small></span>查看 →</button>`).join("")}
+    </div>
+    ${data.complete ? `<div class="row">整批导出 ${["csv","json"].map(fmt =>
+      `<a class="link" download href="/api/jobs/${id}/export?scope=resolved&format=${fmt}">${fmt.toUpperCase()} ↓</a>`).join("")}</div>` : ""}
+    <p>核对结果不改变原批次的退回记录。重新打开可更新进度。</p>`;
+  $("summary-rows").onclick = guard(async event => {
+    const row = event.target.closest("[data-item]");
+    if (!row) return;
+    summaryDialog.close();
+    await show("desk", row.dataset.job, Number(row.dataset.item));
+  });
+  summaryDialog.scrollTop = 0;
+  $("summary-rows").querySelector("button").focus({preventScroll:true});
+}
 
 $("export").onclick = () => {
   $("links").innerHTML = ["csv", "json"]

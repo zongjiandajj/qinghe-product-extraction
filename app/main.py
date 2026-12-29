@@ -233,21 +233,38 @@ def create_app(path=None, predict=None, kind=None):
         wake.set()
         return {"id": job}
 
+    @api.get("/api/jobs/{job}/reconciliation")
+    def reconciliation(job: str):
+        return store.reconciliation(job)
+
     @api.get("/api/jobs/{job}/export")
-    def export(job: str, format: Literal["json", "csv"] = "json"):
-        rows = [
-            {"id": r["id"], "类目": r["category"], **r["record"]["values"]}
-            for r in store.get(job)["items"]
-            if r["record"]
-        ]
-        if not rows:
-            raise Conflict("还没有已入库商品")
-        headers = {"Content-Disposition": f'attachment; filename="products-{job}.{format}"'}
+    def export(
+        job: str,
+        format: Literal["json", "csv"] = "json",
+        scope: Literal["batch", "resolved"] = "batch",
+    ):
+        if scope == "resolved":
+            rows = store.reconciliation(job, export=True)
+            prefix = "resolved"
+        else:
+            rows = [
+                {"id": r["id"], "类目": r["category"], **r["record"]["values"]}
+                for r in store.get(job)["items"]
+                if r["record"]
+            ]
+            if not rows:
+                raise Conflict("还没有已入库商品")
+            prefix = "products"
+        headers = {"Content-Disposition": f'attachment; filename="{prefix}-{job}.{format}"'}
         if format == "json":
             return JSONResponse(rows, headers=headers)
         stream = StringIO()
         writer = csv.DictWriter(
-            stream, fieldnames=["id", "类目"] + COMMON + sum(EXTRA.values(), [])
+            stream,
+            fieldnames=(["原条目"] if scope == "resolved" else [])
+            + ["id", "类目"]
+            + COMMON
+            + sum(EXTRA.values(), []),
         )
         writer.writeheader()
         for row in rows:
