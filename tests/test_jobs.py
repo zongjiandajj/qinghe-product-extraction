@@ -590,3 +590,12 @@ def test_conflicting_decision_does_not_change_a_real_review(client):
     assert client.get(endpoint + "/events").json() == before
     assert wait(client, job) == [row]
     assert decision(client, row, fields=quotes(row)).status_code == 200
+
+
+def test_cannot_approve_battery_energy_as_power(client):
+    item = {"category": "数码", "text": "商品名称:星云电源;品类:电源;电池能量65Wh;售价:99元"}
+    job = submit(client, [item])
+    (row,) = wait(client, job)
+    assert decision(client, row, fields={**quotes(row), "功率": "65W"}).status_code == 422
+    assert client.get("/api/jobs/" + job + "/export").status_code == 409
+    assert wait(client, job)[0]["version"] == row["version"]

@@ -108,6 +108,8 @@ flowchart LR
 ```
 
 - `app/domain.py` 定义杯壶、服饰、数码的字段契约，处理货币、容量、功率、缺失项和原文证据。
+  - 用合成资料“电池能量65Wh，实际输出65W”演示复核，功率证据只能落在后一个数字。只有电池能量时，手填 65W 也无法通过。
+  - 多个容量或功率标签按单位换算后比较。0.065kW 和 65W 可保留原文摘录，数值不一致或有无效标签时仍需核实。
 - `app/main.py` 与 `app/store.py` 负责 HTTP 接口、持久任务、并发复核和审核记录。单批上限 50 条，单模型串行执行。
 - `app/inference.py` 与 `scripts/` 共享训练和推理模板。`configs/` 保存两套训练参数，`data/` 收录虚构样本。
 - `app/static/` 提供[复核台](docs/screens/conflict.png)与[对照实验](docs/screens/compare.png)。`tests/` 重算归档预测、验证并发和异常分支。

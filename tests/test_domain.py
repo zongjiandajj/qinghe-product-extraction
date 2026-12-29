@@ -242,3 +242,47 @@ def test_valid_sale_keeps_the_correct_span(text, price):
 def test_currency_unit_may_be_omitted_but_amount_cannot_be_truncated(quote, ok):
     check = inspect(Item(category="杯壶", text="价格为439.90元。"), json.dumps({"价格": quote}))
     assert ("价格" in check["values"]) is ok
+
+
+@pytest.mark.parametrize(
+    "category,key,text,quote",
+    [
+        ("数码", "功率", "电池能量65Wh", "65W"),
+        ("数码", "功率", "电量0.5 kW·h", "0.5 kW"),
+        ("数码", "功率", "电池65瓦时", "65瓦"),
+        ("数码", "功率", "不支持功率65W", "65W"),
+        ("数码", "功率", "输出功率65W至100W", "65W"),
+        ("数码", "功率", "输出功率65W 至 100W", "100W"),
+        ("杯壶", "容量", "流速500mL/min", "500mL"),
+        ("杯壶", "容量", "可选容量300或500毫升", "500毫升"),
+        ("杯壶", "容量", "容量500ml或600ml", "500ml"),
+        ("杯壶", "容量", "型号:X500ml", "500ml"),
+    ],
+)
+def test_no_partial_measurement(category, key, text, quote):
+    result = inspect(Item(category=category, text=text), json.dumps({key: quote}))
+    assert key in result["required_missing"] and key not in result["evidence"]
+
+
+@pytest.mark.parametrize(
+    "category,key,text,quote,expected",
+    [
+        ("数码", "功率", "电量65Wh，实际输出65W。", "65W", "65 W"),
+        ("数码", "功率", "功率:0.065kW；额定功率:65W", "65W", "65 W"),
+        ("杯壶", "容量", "净容量:0.5L；容量:500毫升", "0.5L", "500 mL"),
+        ("杯壶", "容量", "容量:０．５Ｌ/价格:29元", "0.5L", "500 mL"),
+    ],
+)
+def test_equivalent_measurements_keep_exact_span(category, key, text, quote, expected):
+    result = inspect(Item(category=category, text=text), json.dumps({key: quote}))
+    assert result["values"][key] == expected
+    pos = result["evidence"][key]["start"]
+    assert clean(text)[pos : pos + len(quote)] == quote
+    if "Wh" in text:
+        assert pos == text.rindex(quote)
+
+
+@pytest.mark.parametrize("other", ["0.5kW", "65Wh", "待核对"])
+def test_equivalence_does_not_remove_conflicting_or_invalid_labels(other):
+    result = inspect(Item(category="数码", text=f"功率:65W；额定功率:{other}"), '{"功率":"65W"}')
+    assert "功率" in result["required_missing"] and "功率 · 多个候选值" in result["issues"]

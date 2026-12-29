@@ -225,13 +225,28 @@ def sale_evidence(text):
 
 
 def distinct_values(key, candidates):
-    # An invalid label must not disappear when compared with a valid offer.
-    if key == "价格":
+    # An invalid label must not disappear when compared with a valid amount or measurement.
+    if key in ("价格", "功率", "容量"):
         try:
             return {normalize(key, value) for value in candidates}
         except ValueError:
             pass
     return set(candidates)
+
+
+# A model can copy the first few characters of a different physical quantity.
+# Treat slash-separated field labels separately from rates such as mL/min.
+RANGE_MARK = r"(?:至|到|或|~|—|–|-|/|、)"
+MEASURE_LEFT = re.compile(
+    rf"(?:[0-9A-Za-z]|\d[.,]|[+-]|(?:不含|不支持|并非|不是|非)(?:额定功率|功率|净容量|容量)[: ]*"
+    rf"|\d\s*(?:[mk]?[wl]|毫升|升|千?瓦)?\s*{RANGE_MARK}\s*)$",
+    re.I,
+)
+MEASURE_RIGHT = re.compile(
+    rf"(?:[0-9A-Za-z]|[.,]\d|美元|折|%|\s*(?:[·*⋅]?\s*h(?![a-z])|/(?!\s*[\u4e00-\u9fff]{{1,12}}\s*:)"
+    rf"|{RANGE_MARK}\s*\d))",
+    re.I,
+)
 
 
 def evidence_start(text, key, value):
@@ -244,7 +259,9 @@ def evidence_start(text, key, value):
         ):
             continue
         if key in ("容量", "功率") and (
-            re.search(r"\d$|\d[.,]$|[+-]$", prefix) or re.match(r"\d|[.,]\d|美元|折|%", suffix)
+            MEASURE_LEFT.search(prefix)
+            or MEASURE_RIGHT.match(suffix)
+            or (value.endswith("瓦") and suffix.lstrip().startswith("时"))
         ):
             continue
         label = re.search(r"(?:^|[;|。\n/])\s*([^:;|。\n/]{1,12}?)\s*:\s*$", prefix)
