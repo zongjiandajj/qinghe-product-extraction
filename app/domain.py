@@ -381,8 +381,66 @@ def size_start(text, value):
     return min(positions)[1]
 
 
+MEASUREMENTS = {
+    "功率": re.compile(r"[0-9]+(?:\.[0-9]+)?[ \t]*(?:kw|w|千瓦|瓦)", re.I),
+    "容量": re.compile(r"[0-9]+(?:\.[0-9]+)?[ \t]*(?:ml|l|毫升|升)", re.I),
+}
+
+
+def measure_spans(text, key):
+    """Scan the source independently of whichever value the model preferred."""
+    for match in MEASUREMENTS[key].finditer(text):
+        left, right = text[: match.start()], text[match.end() :]
+        if MEASURE_LEFT.search(left) or MEASURE_RIGHT.match(right):
+            continue
+        if re.search(
+            r"(?:型号|款号|货号|赠品|不含|不支持|不是|并非|非|没有|不提供|不带|不附送)"
+            r"[: ]*(?:(?:输入|输出|额定|净)?(?:功率|容量))?[:为是 ]*$",
+            left,
+        ):
+            continue
+        if key == "容量" and (
+            re.search(r"(?:流量|流速|出水速度|过滤速度|每(?:秒|分钟?|小时))[:为是约 ]*$", left)
+            or re.match(r"\s*每(?:秒|分钟?|小时)", right)
+        ):
+            continue
+        if key == "功率" and re.match(r"\s*(?:·|⋅|\*)?\s*(?:时|小时|h\b)", right, re.I):
+            continue
+        try:
+            normalize(key, match[0])
+        except ValueError:
+            continue
+        yield dict(quote=match[0], start=match.start(), end=match.end())
+
+
+def review_measure(item, report, key):
+    spans = list(measure_spans(clean(item.text), key))
+    candidate = report["evidence"].get(key)
+    if len(distinct_values(key, [s["quote"] for s in spans])) > 1:
+        report["conflicts"][key] = spans
+        message = f"{key} · 多个候选值"
+    elif candidate:
+        matches = [s for s in spans if s["quote"] == candidate["quote"]]
+        if matches:
+            if candidate not in matches:
+                report["evidence"][key] = matches[0]
+            return
+        message = f"{key} · 请核对商品本身的完整规格"
+    else:
+        return
+    if message not in report["issues"]:
+        report["issues"].append(message)
+    if candidate:
+        del report["values"][key]
+        del report["evidence"][key]
+        report["missing"].append(key)
+        report["required_missing"].append(key)
+
+
 def review_fields(item, raw):
     report = inspect(item, raw)
+    if item.category in ("数码", "杯壶"):
+        review_measure(item, report, EXTRA[item.category][0])
     span = report["evidence"].get("尺码")
     if span:
         quote = span["quote"]

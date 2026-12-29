@@ -504,6 +504,28 @@ def exercise(port, shots):
         click("查看补交批次")
         expect(page.locator("#review .status")).to_have_text("已入库")
         expect(page.locator("#export")).to_be_enabled()
+        click("＋ 新建任务")
+        page.select_option("#category", "数码")
+        page.fill(
+            "#input",
+            "🔋品名清单；品名：青岚电源；品类：电源；功率：６５Ｗ；电池能量：88Wh；售价：99元；另一接口输出20W",
+        )
+        click("开始抽取 →")
+        expect(page.locator("#review .notice")).to_contain_text("功率 · 多个候选值")
+        expect(page.locator('[name="功率"]')).to_have_value("")
+        for width in (1440, 390, 320):
+            page.set_viewport_size({"width": width, "height": 860})
+            expect(page.locator("#quote mark.conflict")).to_have_text(["65W", "20W"])
+            expect(page.locator(".legend")).to_contain_text("核实唯一规格")
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+            if shots:
+                expect(page.locator("#toast")).to_be_hidden(timeout=8000)
+                page.locator("#source").screenshot(path=shots / f"power-{width}.png")
+        page.fill('[name="功率"]', "65W")
+        click("校验草稿")
+        expect(page.locator("#preview-result")).to_be_visible()
+        expect(page.locator("#review .notice")).to_contain_text("多个候选值")
+        expect(page.locator("#export")).to_be_disabled()
         assert not errors, errors
         print("OK", port)
         browser.close()

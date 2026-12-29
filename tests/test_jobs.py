@@ -663,3 +663,19 @@ def test_reconcile_multiple_siblings_and_repeated_returns(client):
     assert client.get(url + "/export?scope=typo").status_code == 422
     assert client.get("/api/jobs/unknown/reconciliation").status_code == 404
     assert client.get("/api/jobs/unknown/export?scope=resolved").status_code == 404
+
+
+def test_competing_measurements_block_preview_and_approval(client):
+    item = dict(
+        category="数码", text="品名:青岚电源;品类:电源;功率:65W;价格:99元;另一个接口输出20W"
+    )
+    job = submit(client, [item])
+    row = wait(client, job)[0]
+    assert len(row["report"]["conflicts"]["功率"]) == 2
+    fields = {**quotes(row), "功率": "65W"}
+    url = f"/api/items/{row['id']}/preview"
+    assert not client.post(url, json=dict(version=row["version"], fields=fields)).json()[
+        "approvable"
+    ]
+    assert decision(client, row, fields=fields).status_code == 422
+    assert client.get(f"/api/jobs/{job}/export").status_code == 409
