@@ -11,3 +11,6 @@
 !docs/results/wording/varied/challenge.json
 !docs/results/wording/varied/forms.json
 !docs/results/wording/mention/*.json
+
+!data/spec_pairs.jsonl
+!docs/results/spec-pairs/*.json

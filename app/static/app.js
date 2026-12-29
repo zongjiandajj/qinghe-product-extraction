@@ -1213,7 +1213,72 @@ function distractionPanel(data) {
   render();
 }
 
-const splits = ["test","challenge","pairs","forms","wording","distractions","target-order"];
+function specPanel(data) {
+  const names = {rules:"标签规则", varied:"固定顺序 LoRA", mention:"原文顺序 LoRA"};
+  const verdict = {correct:"正确", invalid:"契约无效", false_fill:"误填", wrong:"错值", miss:"漏填"};
+  const buttons = Object.entries(names).map(([key,label]) => {
+    const {raw,review} = data.arms[key].summary;
+    return `<button type="button" data-arm="${key}">
+      <span>${label}</span><b>${raw.paired} → ${review.paired} <small>/ 12 组</small></b>
+      <small>原始误填 ${raw.false_fill} 条 · 无效 ${raw.invalid} 条</small></button>`;
+  }).join("");
+  $("metrics").innerHTML = `<section id="spec-panel" class="card paired wording">
+    <div class="row spread"><h2>没写规格，模型会留空吗？</h2>
+      <a href="/api/spec-pairs" download="spec-pairs.json">下载逐组结果 ↓</a></div>
+    <p>12 组虚构商品，每组只追加一项规格。缺失时留空、补充后摘对才算通过。对比本机归档的原始输出 → 复核候选。</p>
+    <div id="spec-arms" aria-label="选择方案">${buttons}</div>
+    <div class="row">
+      <label for="spec-filter">筛选</label>
+      <select id="spec-filter"><option value="all">全部</option><option value="fixed">复核纠正</option><option value="failed">复核仍未通过</option></select>
+      <label for="spec-id">对照组</label><select id="spec-id"></select>
+    </div>
+    <div id="spec-result" aria-live="polite"></div>
+    <small>只评目标字段。契约无效包括未知字段、重复键、类型或格式错误。复核候选仍需人工确认。</small>
+  </section>`;
+  let arm = "mention";
+  const picker = $("spec-id"), filter = $("spec-filter");
+  const outcome = (stage, item) => `<p>${stage}　<strong class="${item.status === "correct" ? "ok" : "bad"}">${verdict[item.status]}</strong>
+    ${item.status === "invalid" ? "" : esc(item.value ?? "未填写")}</p>`;
+  function render() {
+    const g = data.groups.find(x => x.id === picker.value);
+    if (!g) {
+      $("spec-result").innerHTML = "<p>当前方案下没有符合筛选条件的组。</p>";
+      return;
+    }
+    const details = data.arms[arm].details;
+    $("spec-result").innerHTML = `<div class="wording-source"><b>${esc(g.id)} · 核对${esc(g.field)}</b>
+      <p>${esc(g.text)}<mark>${esc(g.addition)}</mark></p>
+      <small>高亮内容仅出现在补充后的资料里</small></div>
+      <div class="wording-pair">${["absent","present"].map((side,i) => {
+        const item = details[g.id + "-" + side];
+        return `<article><b>${i ? "补充后 · 应摘录 " + esc(g.target) : "补充前 · 应留空"}</b>
+          ${outcome("原始输出",item.raw)}${outcome("复核候选",item.review)}
+          <details><summary>查看模型或规则原文</summary><pre>${esc(item.output)}</pre></details></article>`;
+      }).join("")}</div>`;
+  }
+  function refresh() {
+    for (const btn of $("spec-arms").children)
+      btn.setAttribute("aria-pressed", String(btn.dataset.arm === arm));
+    const {raw, review} = data.arms[arm].summary;
+    const previous = picker.value || "W02";
+    const groups = data.groups.filter(g => {
+      const passed = review.pairs.includes(g.id);
+      return filter.value === "all" || (filter.value === "fixed" ? passed && !raw.pairs.includes(g.id) : !passed);
+    });
+    picker.replaceChildren(...groups.map(g => new Option(g.id + " · " + g.field + " · " + g.target, g.id)));
+    picker.disabled = !groups.length;
+    if (groups.some(g => g.id === previous)) picker.value = previous;
+    render();
+  }
+  for (const btn of $("spec-arms").children)
+    btn.onclick = () => { arm = btn.dataset.arm; refresh(); };
+  filter.onchange = refresh;
+  picker.onchange = render;
+  refresh();
+}
+
+
+const splits = ["spec-pairs","test","challenge","pairs","forms","wording","distractions","target-order"];
 let split = "test";
 for (const id of splits)
   $(id).onclick = guard(async () => {
@@ -1224,11 +1289,12 @@ let benchmarkRequest = 0;
 async function benchmark(checkpoint = "best") {
   const request = ++benchmarkRequest;
   const selected = split, visit = nonce;
-  const paths = {"target-order":"target-order", distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
+  const paths = {"spec-pairs":"spec-pairs","target-order":"target-order", distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
   const data = await api(paths[selected] || "benchmarks?split=" + selected);
   if (request !== benchmarkRequest || split !== selected || visit !== nonce) return;
   for (const id of splits)
     $(id).classList.toggle("active", selected === id);
+  if (selected === "spec-pairs") return specPanel(data);
   if (selected === "target-order") return targetOrderPanel(data);
   if (selected === "distractions") return distractionPanel(data);
   if (selected === "wording") return wordingComparison(data);

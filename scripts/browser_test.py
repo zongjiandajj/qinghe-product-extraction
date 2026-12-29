@@ -328,6 +328,32 @@ def exercise(port, shots):
         if shots:
             page.locator("#order-trial").screenshot(path=shots / "target-order.png")
         page.set_viewport_size({"width": 320, "height": 844})
+        click("规格缺失 · 12 组")
+        expect(page.locator("#spec-id option")).to_have_count(12)
+        expect(page.locator("#spec-result article").first).to_contain_text("误填")
+        expect(page.locator("#spec-result article").first).to_contain_text("18瓦")
+        expect(page.locator("#spec-result mark")).to_contain_text("9瓦")
+        page.select_option("#spec-filter", "fixed")
+        expect(page.locator("#spec-id option")).to_have_count(2)
+        page.locator("#spec-result summary").first.click()
+        expect(page.locator("#spec-result pre").first).to_contain_text("18瓦")
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 940})
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+            if shots:
+                page.locator("#spec-panel").screenshot(path=shots / f"spec-{width}.png")
+        page.click('#spec-arms [data-arm="rules"]')
+        expect(page.locator("#spec-id")).to_be_disabled()
+        expect(page.locator("#spec-result")).to_contain_text("没有符合")
+        page.click('#spec-arms [data-arm="varied"]')
+        expect(page.locator("#spec-id")).to_have_value("S02")
+        page.select_option("#spec-filter", "failed")
+        page.select_option("#spec-id", "W01")
+        expect(page.locator("#spec-result")).to_contain_text("契约无效")
+        with page.expect_download() as spec_file:
+            page.locator("#spec-panel a").click()
+        assert len(json.loads(spec_file.value.path().read_text())["groups"]) == 12
+        page.set_viewport_size({"width": 320, "height": 844})
         click("干扰金额 · 12 组")
         expect(page.locator("#distractor tbody tr")).to_have_count(4)
         expect(page.locator("#distractor")).to_contain_text("82.61%")

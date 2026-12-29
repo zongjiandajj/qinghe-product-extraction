@@ -5,8 +5,8 @@ import pytest
 
 from app.distractions import fingerprint
 from app.domain import clean, normalize
+from app.spec_pairs import assess, cases, summarize
 from scripts.dataset import read
-from scripts.spec_pairs import assess, cases, summarize
 
 
 def test_interventions_are_balanced_and_new():
@@ -56,7 +56,7 @@ def test_archive_replay_and_checkpoints():
     from pathlib import Path
 
     from app.domain import Item, rules
-    from scripts.spec_pairs import ARMS
+    from app.spec_pairs import ARMS
 
     root = Path("docs/results/spec-pairs")
     expected = {"rules": (6, 6, 0), "varied": (2, 3, 13), "mention": (6, 8, 7)}
@@ -75,3 +75,31 @@ def test_archive_replay_and_checkpoints():
         if name == "rules":
             for row, prediction in zip(cases(), batch["predictions"], strict=True):
                 assert rules(Item(category=row["category"], text=row["text"])) == prediction["raw"]
+
+
+def test_read_only_spec_api(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    with TestClient(create_app(tmp_path / "empty.db", kind="rules")) as client:
+        view = client.get("/api/spec-pairs").raise_for_status().json()
+        assert len(view["groups"]) == 12
+        side = view["arms"]["mention"]["details"]["W02-absent"]
+        assert side["raw"] == {"status": "false_fill", "value": "18瓦"}
+        assert side["review"] == {"status": "correct", "value": None}
+        assert client.get("/api/jobs").json() == []
+
+
+@pytest.mark.parametrize("key", ["adapter", "model", "device", "summary", "details"])
+def test_spec_report_rejects_stale_results(tmp_path, key):
+    from pathlib import Path
+
+    from app.spec_pairs import report
+
+    source = Path("docs/results/spec-pairs/rules.json")
+    batch = json.loads(source.read_text())
+    batch[key] = "modified"
+    (tmp_path / "rules.json").write_text(json.dumps(batch))
+    with pytest.raises(ValueError):
+        report(tmp_path)

@@ -19,6 +19,7 @@ jobs:
       - run: node --check app/static/app.js
       - run: docker compose up --build --wait --wait-timeout 120
       - run: curl --fail http://127.0.0.1:18765/health
+      - run: curl --fail --silent http://127.0.0.1:18765/api/spec-pairs > /dev/null
       - if: always()
         run: docker compose down
   release:
