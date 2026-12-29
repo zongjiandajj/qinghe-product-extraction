@@ -21,10 +21,15 @@ CREATE TABLE IF NOT EXISTS items(
  model TEXT, raw TEXT, report TEXT, error TEXT, ms INTEGER);
 CREATE INDEX IF NOT EXISTS by_status ON items(status,id);
 CREATE INDEX IF NOT EXISTS by_job ON items(job,id);
+CREATE TABLE IF NOT EXISTS corrections(
+ original INTEGER PRIMARY KEY REFERENCES items(id),
+ replacement INTEGER NOT NULL UNIQUE REFERENCES items(id),
+ CHECK(replacement>original));
 CREATE TABLE IF NOT EXISTS catalog(
  item INTEGER PRIMARY KEY REFERENCES items(id), record TEXT NOT NULL, approved REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS events(
  id INTEGER PRIMARY KEY,item INTEGER REFERENCES items(id), kind TEXT NOT NULL, detail TEXT NOT NULL, at REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS by_item_event ON events(item,kind,id);
 """
 
 
@@ -111,27 +116,58 @@ class Store:
             )
 
     def submit(self, items, token):
-        digest = hashlib.sha256(dump([i.model_dump() for i in items]).encode()).hexdigest()
         with self.connect(True) as db:
-            old = db.execute("SELECT id,digest FROM jobs WHERE token=?", (token,)).fetchone()
-            if old:
-                if old["digest"] != digest:
-                    raise Conflict("相同幂等键已用于其他资料")
-                return old["id"]
-            if (
-                db.execute(
-                    "SELECT count(*) FROM items WHERE status IN ('queued','running')"
-                ).fetchone()[0]
-                + len(items)
-                > 200
-            ):
-                raise Conflict("队列已满，请稍后重试")
-            job = uuid4().hex
-            db.execute("INSERT INTO jobs VALUES(?,?,?,?)", (job, token, digest, time.time()))
-            db.executemany(
-                "INSERT INTO items(job,category,text) VALUES(?,?,?)",
-                [(job, i.category, i.text) for i in items],
+            return self._enqueue(db, items, token)
+
+    @staticmethod
+    def _enqueue(db, items, token):
+        digest = hashlib.sha256(dump([i.model_dump() for i in items]).encode()).hexdigest()
+        old = db.execute("SELECT id,digest FROM jobs WHERE token=?", (token,)).fetchone()
+        if old:
+            if old["digest"] != digest:
+                raise Conflict("相同幂等键已用于其他资料")
+            return old["id"]
+        if (
+            db.execute(
+                "SELECT count(*) FROM items WHERE status IN ('queued','running')"
+            ).fetchone()[0]
+            + len(items)
+            > 200
+        ):
+            raise Conflict("队列已满，请稍后重试")
+        job = uuid4().hex
+        db.execute("INSERT INTO jobs VALUES(?,?,?,?)", (job, token, digest, time.time()))
+        db.executemany(
+            "INSERT INTO items(job,category,text) VALUES(?,?,?)",
+            [(job, i.category, i.text) for i in items],
+        )
+        return job
+
+    def correct(self, original, version, text):
+        """One immediate successor per rejection, including retries after a lost response."""
+        with self.connect(True) as db:
+            row = require(db.execute("SELECT * FROM items WHERE id=?", (original,)).fetchone())
+            if row["status"] != "rejected" or row["version"] != version:
+                raise Conflict("仅可补交当前版本的已退回商品，请刷新核对")
+            updated = Item(category=row["category"], text=text)
+            if clean(updated.text) == clean(row["text"]):
+                raise ValueError("资料未变化，请先补充供应商确认的内容")
+            prior = db.execute(
+                """SELECT i.job,i.text FROM corrections r JOIN items i ON i.id=r.replacement
+                   WHERE r.original=?""",
+                (original,),
+            ).fetchone()
+            if prior:
+                if prior["text"] != updated.text:
+                    raise Conflict("已有另一份补交资料，请刷新后查看新批次")
+                return prior["job"]
+            job = self._enqueue(db, [updated], uuid4().hex)
+            child = db.execute("SELECT id FROM items WHERE job=?", (job,)).fetchone()["id"]
+            db.execute(
+                "INSERT INTO corrections(original,replacement) VALUES(?,?)", (original, child)
             )
+            event(db, original, "corrected", dict(item=child, job=job))
+            event(db, child, "resubmitted", dict(item=original, job=row["job"]))
             return job
 
     def claim(self, model):
@@ -241,11 +277,30 @@ class Store:
             )
             rows = []
             for r in db.execute(
-                """SELECT i.*,c.record FROM items i LEFT JOIN catalog c ON c.item=i.id
-                WHERE job=? ORDER BY i.id""",
+                """SELECT i.*,c.record, prev.id AS prev_id,prev.job AS prev_job,prev.text AS prev_text,
+                   nxt.id AS next_id,nxt.job AS next_job,nxt.status AS next_status,
+                   (SELECT detail FROM events e WHERE e.item=prev.id AND e.kind='reject'
+                     ORDER BY e.id DESC LIMIT 1) AS prev_reject
+                   FROM items i LEFT JOIN catalog c ON c.item=i.id
+                   LEFT JOIN corrections a ON a.replacement=i.id
+                   LEFT JOIN items prev ON prev.id=a.original
+                   LEFT JOIN corrections b ON b.original=i.id
+                   LEFT JOIN items nxt ON nxt.id=b.replacement
+                   WHERE i.job=? ORDER BY i.id""",
                 (job,),
             ):
-                row = dict(r)
+                row = {k: r[k] for k in r.keys() if not k.startswith(("prev_", "next_"))}
+                if r["prev_id"] is not None:
+                    row["previous"] = dict(
+                        id=r["prev_id"],
+                        job=r["prev_job"],
+                        text=r["prev_text"],
+                        reason=json.loads(r["prev_reject"] or "{}").get("note", ""),
+                    )
+                if r["next_id"] is not None:
+                    row["following"] = dict(
+                        id=r["next_id"], job=r["next_job"], status=r["next_status"]
+                    )
                 for key in ("report", "record"):
                     row[key] = json.loads(row[key] or "null")
                 row["source"] = clean(row["text"])

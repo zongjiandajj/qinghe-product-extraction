@@ -458,3 +458,119 @@ def test_only_the_current_offer_survives_preview_approval_and_export(client):
     assert decision(client, item, fields=quotes(item)).is_success
     exported = client.get(f"/api/jobs/{job}/export").raise_for_status().json()
     assert exported[0]["价格"] == "159.00" and "amounts" not in exported[0]
+
+
+def rejected(client):
+    job = submit(client, [examples[1]])
+    original = wait(client, job)[0]
+    assert decision(client, original, "reject", note="请供应商补充实际售价").is_success
+    return wait(client, job)[0]
+
+
+def correction(client, row, text):
+    return client.post(
+        f"/api/items/{row['id']}/corrections",
+        json={"version": row["version"], "text": text},
+    )
+
+
+def test_corrected_item_keeps_original_separate_and_requires_new_confirmation(client):
+    old = rejected(client)
+    new_text = old["text"] + "；现价：219元"
+    response = correction(client, old, new_text)
+    assert response.status_code == 202
+    job = response.json()["id"]
+    assert job != old["job"]
+    new = wait(client, job)[0]
+    assert new["status"] == "review" and new["category"] == old["category"]
+    assert new["previous"]["id"] == old["id"]
+    assert new["previous"]["text"] == old["text"]
+    assert new["previous"]["reason"] == "请供应商补充实际售价"
+    assert client.get(f"/api/jobs/{job}/export").status_code == 409
+    assert decision(client, new, fields=quotes(new)).is_success
+    assert client.get(f"/api/jobs/{job}/export").json()[0]["价格"] == "219.00"
+    assert client.get(f"/api/jobs/{old['job']}/export").status_code == 409
+    after = wait(client, old["job"])[0]
+    assert after["following"] == {"id": new["id"], "job": job, "status": "approved"}
+    assert all(after[k] == old[k] for k in ["version", "text", "status", "report", "raw", "record"])
+    assert correction(client, old, new_text).json() == response.json()
+    assert len(client.get("/api/jobs").json()) == 2
+    for r, event in ((old, "corrected"), (new, "resubmitted")):
+        history = client.get(f"/api/items/{r['id']}/events").json()
+        assert len([e for e in history if e["kind"] == event]) == 1
+
+
+def test_correction_checks_version_state_and_normalized_change(client):
+    old = rejected(client)
+    changed = old["text"] + "；售价99元"
+    assert correction(client, dict(old, version=old["version"] - 1), changed).status_code == 409
+    for text in ["", "  ", "资料" * 1300, old["text"].replace("：", ":") + "\u200b "]:
+        assert correction(client, old, text).status_code == 422
+    url = f"/api/items/{old['id']}/corrections"
+    assert (
+        client.post(
+            url, json={"text": changed, "category": "杯壶", "version": old["version"]}
+        ).status_code
+        == 422
+    )
+    job = correction(client, old, changed).json()["id"]
+    new = wait(client, job)[0]
+    assert correction(client, new, "再修改").status_code == 409
+    assert decision(client, new, "reject", note="需更正").is_success
+    again = wait(client, job)[0]
+    third = wait(client, correction(client, again, changed + "；颜色：雾白").json()["id"])[0]
+    assert third["previous"]["id"] == again["id"]
+    assert wait(client, job)[0]["previous"]["id"] == old["id"]
+    assert wait(client, job)[0]["following"]["id"] == third["id"]
+
+
+def test_concurrent_corrections_create_only_one_successor(client):
+    old = rejected(client)
+    texts = [old["text"] + f"；售价：{n}元" for n in [89, 99, 89, 99]]
+    with ThreadPoolExecutor(4) as pool:
+        responses = list(pool.map(lambda text: correction(client, old, text), texts))
+    assert sorted(r.status_code for r in responses) == [202, 202, 409, 409]
+    assert len({r.json()["id"] for r in responses if r.is_success}) == 1
+    assert len(client.get("/api/jobs").json()) == 2
+
+
+def test_correction_upgrade_capacity_and_atomic_lineage(tmp_path, monkeypatch):
+    from app import store as storage
+
+    db = Store(tmp_path / "older.db")
+    db.start()
+    item = Item(**examples[1])
+    before = db.submit([item], "original")
+    db.process(rules, "rules")
+    row = db.get(before)["items"][0]
+    db.decide(row["id"], row["version"], "reject", {}, "核对售价")
+    old = db.get(before)["items"][0]
+    # Simulate opening a catalog created before the link table existed.
+    with db.connect(True) as conn:
+        conn.execute("DROP TABLE corrections")
+    db.start()
+    assert db.get(before)["items"] == [old]
+    text = item.text + "；售价：99元"
+    original = storage.event
+
+    def fail_child(conn, child, kind, detail):
+        if kind == "resubmitted":
+            raise RuntimeError("event write failed")
+        original(conn, child, kind, detail)
+
+    with monkeypatch.context() as m:
+        m.setattr(storage, "event", fail_child)
+        with pytest.raises(RuntimeError, match="event write"):
+            db.correct(old["id"], old["version"], text)
+    assert len(db.jobs()) == 1 and db.history(old["id"])[-1]["kind"] == "reject"
+    assert "following" not in db.get(before)["items"][0]
+    for i in range(4):
+        db.submit([item] * 50, "full-" + str(i))
+    with pytest.raises(Conflict, match="队列已满"):
+        db.correct(old["id"], old["version"], text)
+    assert len(db.jobs()) == 5
+    db.process(rules, "rules")
+    replacement = db.correct(old["id"], old["version"], text)
+    db.start()
+    assert db.correct(old["id"], old["version"], text) == replacement
+    assert db.get(replacement)["items"][0]["previous"]["reason"] == "核对售价"

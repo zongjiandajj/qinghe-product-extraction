@@ -77,6 +77,19 @@
       <div id="metrics"></div>
     </section>
   </main>
+  <dialog id="correction" aria-labelledby="correct-title">
+    <form id="correct-form">
+      <div class="row spread"><h2 id="correct-title">补交供应商资料</h2>
+        <button type="button" aria-label="关闭补交" data-close>×</button>
+      </div>
+      <p id="correct-reason"></p>
+      <label for="correct-text">完整资料 · 按供应商确认的内容修改</label>
+      <textarea id="correct-text" maxlength="2400" required></textarea>
+      <p>沿用原类目，另建单件批次。需要重新抽取和人工确认。</p>
+      <p id="correct-error" role="alert"></p>
+      <button id="correct-submit" class="primary">补交并重新抽取</button>
+    </form>
+  </dialog>
   <dialog id="create">
     <form id="import">
       <div class="row spread">

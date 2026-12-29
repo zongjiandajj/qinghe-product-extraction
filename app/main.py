@@ -41,6 +41,12 @@ class Preview(BaseModel):
     fields: dict[str, str] = Field(default_factory=dict, max_length=20)
 
 
+class Correction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: int = Field(ge=0, strict=True)
+    text: str = Field(min_length=1, max_length=2400)
+
+
 class Decision(Preview):
     action: Literal["approve", "reject", "retry"]
     note: str = Field(default="", max_length=300)
@@ -186,6 +192,12 @@ def create_app(path=None, predict=None, kind=None):
     @api.get("/api/jobs/{job}/summary")
     def summary(job: str):
         return review_summary(store.get(job))
+
+    @api.post("/api/items/{item}/corrections", status_code=202)
+    def correct(item: int, body: Correction):
+        job = store.correct(item, body.version, body.text)
+        wake.set()
+        return {"id": job}
 
     @api.get("/api/items/{item}/events")
     def events(item: int):

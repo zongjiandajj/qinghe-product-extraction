@@ -779,3 +779,14 @@ th {
 #interference-detail { margin-top:14px; }
 #interference-detail mark { background:#ffe5a4; color:#614011; }
 #interference-detail pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+
+.revision { background:#f2f7f4; margin:14px 0; padding:14px; border-radius:12px; }
+.revision p, #correct-reason { overflow-wrap:anywhere; white-space:pre-wrap; margin:8px 0; }
+.revision p { font-size:14px; color:#394943; }
+.revision button { padding:8px 11px; font-size:13px; }
+.revision small { display:block; margin-top:10px; }
+.revision del { color:#8d321b; background:#ffe7dc; }
+.revision ins { color:#095a34; background:#cbf2dc; font-weight:600; }
+#correct-reason { background:#fff3de; padding:12px; border-radius:8px; color:#7c4114; }
+#correct-error { color:#9c301c; }
+#correct-error:empty { display:none; }

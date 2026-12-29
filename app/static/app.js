@@ -331,7 +331,7 @@ async function refresh(target, n, force = false) {
   $("summary").disabled = false;
   $("export").disabled = !job.items.some((x) => x.record);
   renderList();
-  if (force || old?.version !== current().version) render();
+  if (force || old?.version !== current().version || old?.following?.status !== current().following?.status) render();
   if (job.finished < job.total)
     timer = setTimeout(
       guard(() => refresh(target, n)),
@@ -528,6 +528,73 @@ function highlight(r, focus, note = null) {
   }
   $("quote").innerHTML = html + esc(source.slice(last).join(""));
 }
+// Keep numeric edits legible and never slice a surrogate pair.
+function amendment(before, after) {
+  const a = Array.from(before), b = Array.from(after);
+  let left = 0, right = 0;
+  while (left < a.length && a[left] === b[left]) left++;
+  while (right < Math.min(a.length, b.length) - left &&
+      a[a.length - 1 - right] === b[b.length - 1 - right]) right++;
+  const digit = c => /[0-9０-９]/.test(c || "");
+  while (left && digit(a[left - 1]) && (digit(a[left]) || digit(b[left]))) left--;
+  while (right && digit(a[a.length - right]) &&
+      (digit(a[a.length - right - 1]) || digit(b[b.length - right - 1]))) right--;
+  const line = (chars, title, tag) => {
+    const end = chars.length - right;
+    const delta = chars.slice(left, end).join("");
+    return `<div><small>${title}</small><p>${esc(chars.slice(0,left).join(""))}${delta ?
+      "<" + tag + ">" + esc(delta) + "</" + tag + ">" : ""}${esc(chars.slice(end).join(""))}</p></div>`;
+  };
+  return line(a,"退回前","del") + line(b,"补交后","ins");
+}
+function lineage(r) {
+  const a = r.previous, b = r.following;
+  if (!a && !b && r.status !== "rejected") return "";
+  return `<section class="revision">
+    ${a ? `<div class="row spread"><b>供应商补交</b><button id="previous-job">返回原批次</button></div>
+      <p>上次退回 · ${esc(a.reason)}</p>
+      <details><summary>对照补交前后原文</summary>${amendment(a.text,r.text)}</details>` : ""}
+    ${b ? `<div class="row spread"><b>已补交 · ${states[b.status]}</b><button id="next-job">查看补交批次</button></div>` :
+      r.status === "rejected" ? '<button id="correct-source" class="primary">补交供应商资料</button><small>保留本条退回记录，另建关联批次。</small>' : ""}
+  </section>`;
+}
+function bindLineage(r) {
+  if (r.previous) $("previous-job").onclick = guard(() => show("desk", r.previous.job, r.previous.id));
+  if (r.following) $("next-job").onclick = guard(() => show("desk", r.following.job, r.following.id));
+  if (!$("correct-source")) return;
+  $("correct-source").onclick = guard(async () => {
+    const visit = nonce, button = $("correct-source");
+    const events = await api("items/" + r.id + "/events");
+    if (visit !== nonce || !button.isConnected) return;
+    const modal = $("correction"), input = $("correct-text"), error = $("correct-error");
+    const submit = $("correct-submit");
+    $("correct-reason").textContent = "本次退回 · " + (events.find(e => e.kind === "reject")?.detail.note || "请核实资料");
+    input.value = r.text;
+    error.textContent = "";
+    input.oninput = () => { error.textContent = ""; };
+    $("correct-form").onsubmit = async e => {
+      e.preventDefault();
+      if (submit.disabled) return;
+      submit.disabled = input.disabled = true;
+      modal.oncancel = ev => ev.preventDefault();
+      modal.querySelector("[data-close]").disabled = true;
+      try {
+        const next = await api("items/" + r.id + "/corrections", {text:input.value, version:r.version});
+        modal.close();
+        if (visit === nonce) await show("desk", next.id);
+      } catch (err) {
+        if (modal.open) error.textContent = err.message;
+        else toast(err.message);
+      } finally {
+        submit.disabled = input.disabled = false;
+        modal.oncancel = null;
+        modal.querySelector("[data-close]").disabled = false;
+      }
+    };
+    modal.showModal();
+  });
+}
+
 function render() {
   const r = current(),
     report = r.record || r.report,
@@ -539,7 +606,7 @@ function render() {
     esc(names[r.model] || "等待执行") +
     "</span><span>" +
     (r.ms == null ? "" : r.ms + " ms") +
-    "</span></div>" + amountPanel(report) +
+    "</span></div>" + lineage(r) + amountPanel(report) +
     "<details><summary>查看原始输入</summary><pre>" +
     esc(r.text) +
     "</pre></details><details><summary>抽取原始输出</summary><pre>" +
@@ -547,6 +614,7 @@ function render() {
     '</pre></details><details id="audit"><summary>处理记录</summary><pre id="events"></pre></details>';
   highlight(r);
   amountEvents(r, report);
+  bindLineage(r);
   $("audit").ontoggle = guard(async (e) => {
     if (!e.target.open) return;
     const rows = await api("items/" + r.id + "/events");
@@ -563,6 +631,8 @@ function render() {
               reject: "退回",
               retry: "重试",
               interrupted: "中断",
+              corrected: "补交至批次 #" + (a.detail.job || "").slice(0, 8),
+              resubmitted: "来自退回批次 #" + (a.detail.job || "").slice(0, 8),
             }[a.kind] +
             " " +
             (a.detail.engine === "hybrid" ? "分流至" + names[a.detail.model] + "　" : "") +
