@@ -2,7 +2,7 @@ import json
 import re
 from pathlib import Path
 
-from app.domain import clean, inspect, prompt, rules, schema, segments, tagged
+from app.domain import clean, prompt, review_fields, rules, schema, segments, tagged
 
 REPO = "Qwen/Qwen2.5-0.5B-Instruct"
 REV = "7ae557604adf67be50417f59c2c2f167def9a775"
@@ -82,7 +82,7 @@ class Hybrid:
         if any(p.count(":") != 1 or re.search("[,!?，！？]", p) for p in parts):
             return "adapter", "标签内还包含其他语句或分隔符"
         try:
-            checked = inspect(item, rules(item))
+            checked = review_fields(item, rules(item))
         except ValueError:
             return "adapter", "标签结果不符合字段规范"
         if checked["issues"]:

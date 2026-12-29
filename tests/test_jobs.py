@@ -599,3 +599,23 @@ def test_cannot_approve_battery_energy_as_power(client):
     assert decision(client, row, fields={**quotes(row), "功率": "65W"}).status_code == 422
     assert client.get("/api/jobs/" + job + "/export").status_code == 409
     assert wait(client, job)[0]["version"] == row["version"]
+
+
+def test_manual_size_requires_independent_evidence(client):
+    item = {"category": "服饰", "text": "名称:山岚卫衣;品类:卫衣;版型为宽松，只有XL码;售价:90元"}
+    job = submit(client, [item])
+    (row,) = wait(client, job)
+    for value in ("宽松", "L", "90"):
+        fields = {**quotes(row), "尺码": value}
+        preview = (
+            client.post(
+                f"/api/items/{row['id']}/preview",
+                json={"fields": fields, "version": row["version"]},
+            )
+            .raise_for_status()
+            .json()
+        )
+        assert not preview["approvable"]
+        assert decision(client, row, fields=fields).status_code == 422
+    assert decision(client, row, fields={**quotes(row), "尺码": "XL"}).is_success
+    assert client.get(f"/api/jobs/{job}/export").json()[0]["尺码"] == "XL"

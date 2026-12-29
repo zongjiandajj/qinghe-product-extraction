@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from app.domain import Item, clean, inspect, review_candidates
+from app.domain import Item, clean, inspect, review_candidates, review_fields
 from app.inference import Hybrid
 
 DDL = """
@@ -73,7 +73,7 @@ def review_report(row, fields):
     if row["status"] not in ("review", "failed"):
         raise Conflict("当前状态不能复核")
     item = Item(category=row["category"], text=row["text"])
-    report = inspect(item, dump(fields))
+    report = review_fields(item, dump(fields))
     previous = json.loads(row["report"] or "null") or {}
     original = {k: span["quote"] for k, span in previous.get("evidence", {}).items()}
     changes = [

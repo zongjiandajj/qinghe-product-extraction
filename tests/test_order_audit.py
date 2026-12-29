@@ -44,3 +44,11 @@ def test_replay_uses_raw_f1_and_separate_review_counts():
     assert case["before"]["required_errors"] == ["U05", "U28"]
     assert case["after"]["missing"] == {"U06": ["材质"]}
     assert case["after"]["incorrect"] == {}
+
+
+def test_fit_is_no_longer_an_approvable_size_in_template_replay():
+    result = audit(Path("docs/results"), 50)["test"]
+    assert "test-1-10-1" not in result["before"]["ready"]
+    assert len(result["before"]["ready"]) == 5
+    assert not result["before"]["required_errors"]
+    assert len(result["after"]["ready"]) == 6

@@ -340,10 +340,69 @@ def inspect(item, raw):
     )
 
 
+# The approval step requires one garment size, not just a substring of a SKU.
+# Keep this separate from inspect(), which is also used for archived scoring.
+SIZE_TOKEN = r"(?:[0-9]{2,3}/[0-9]{2,3}[A-Z]?|[0-9]{1,3}(?:\.5)?|[2-9]?X{1,5}[LS]|[SMLF]|均码)"
+SIZE_LIST = re.compile(rf"{SIZE_TOKEN}码?\s*(?:或|、|/|~|至|-)\s*{SIZE_TOKEN}", re.I)
+NON_SIZE_LABEL = re.compile(
+    r"(?:型号|货号|款号|品类|版型|尺寸|原价|价格|售价|库存|胸围|腰围|衣长|品牌|色号|商品名称|品名)[:为是 ]*$"
+)
+
+
+def size_start(text, value):
+    if re.fullmatch(r"(?:宽松|修身|合身|直筒|束脚|常规|紧身)(?:型|版)?", value):
+        raise ValueError("版型不能代替尺码")
+    typical = re.fullmatch(SIZE_TOKEN + r"码?", value, re.I)
+    if SIZE_LIST.search(value) and not typical:
+        raise ValueError("请确认单一尺码")
+    positions = []
+    for match in re.finditer(re.escape(value), text):
+        left, right = text[: match.start()], text[match.end() :]
+        explicit = re.search("尺码[:为是 ]*$", left)
+        if not typical and (not explicit or re.search(r"元|厘米|件|公斤|折|%", value)):
+            continue
+        if NON_SIZE_LABEL.search(left) or re.search(r"[A-Za-z0-9./+-]$", left):
+            continue
+        if re.match(
+            r"[A-Za-z0-9-]|[.,]\d|/(?!\s*[\u4e00-\u9fff]{1,12}\s*:)|\s*(?:元|件|折|厘米|毫米|英寸|斤|公斤|%)",
+            right,
+            re.I,
+        ):
+            continue
+        if re.search(rf"{SIZE_TOKEN}码?\s*(?:或|、|~|至|/|-)\s*$", left, re.I) or re.match(
+            rf"码?\s*(?:或|、|~|至|/|-)\s*{SIZE_TOKEN}", right, re.I
+        ):
+            continue
+        if re.search(r"(?:不含|并非|不是|非|不支持|没有|不提供|缺货)[: ]*$", left):
+            continue
+        positions.append((not explicit, match.start()))
+    if not positions:
+        raise ValueError("请摘录完整尺码，不能使用其他字段或多个尺码的片段")
+    return min(positions)[1]
+
+
+def review_fields(item, raw):
+    report = inspect(item, raw)
+    span = report["evidence"].get("尺码")
+    if span:
+        quote = span["quote"]
+        try:
+            start = size_start(clean(item.text), quote)
+        except ValueError as exc:
+            del report["evidence"]["尺码"]
+            del report["values"]["尺码"]
+            report["issues"].append(f"尺码 · {exc}")
+            report["missing"].append("尺码")
+            report["required_missing"].append("尺码")
+        else:
+            span.update(start=start, end=start + len(quote))
+    return report
+
+
 def review_candidates(item, raw):
     """Only the model-to-review boundary can repair a literal, tagged alias."""
     try:
-        return inspect(item, raw)
+        return review_fields(item, raw)
     except ValueError:
         obj = parse(raw)
         if not isinstance(obj, dict):
@@ -369,6 +428,6 @@ def review_candidates(item, raw):
             canonical[target] = value
         if not aliases:
             raise
-        checked = inspect(item, json.dumps(canonical))
+        checked = review_fields(item, json.dumps(canonical))
         checked["aliases"] = aliases
         return checked
