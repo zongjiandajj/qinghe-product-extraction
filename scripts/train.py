@@ -25,11 +25,18 @@ def training_rows(cfg):
 
     rows = read("train")
     variant = cfg.get("wording", "original")
-    if variant == "original":
-        return rows
     if variant == "varied":
-        return [rephrase(r) for r in rows]
-    raise ValueError("未知训练输入版本")
+        rows = [rephrase(r) for r in rows]
+    elif variant != "original":
+        raise ValueError("未知训练输入版本")
+    order = cfg.get("target_order", "canonical")
+    if order == "canonical":
+        return rows
+    if order == "mention":
+        from scripts.key_order import by_mention
+
+        return [by_mention(row) for row in rows]
+    raise ValueError("未知训练目标字段顺序")
 
 
 def run(cfg, base, output, save_step=None):
