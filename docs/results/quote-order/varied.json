@@ -1,0 +1,392 @@
+{
+  "model": "varied",
+  "adapter": "runs/wording/varied/best",
+  "device": "mps",
+  "inputs_sha256": "5da4a63ddf80c87b052c3c828c724000742a61e5ab4ca06aec1af95198f2aef9",
+  "predictions": [
+    {
+      "id": "Q01-first",
+      "raw": "{\"商品名称\":\"晴谷冷泡杯\",\"品类\":\"水杯\",\"容量\":\"580ml\",\"价格\":\"139元\"}",
+      "ms": 1659.81
+    },
+    {
+      "id": "Q01-last",
+      "raw": "{\"商品名称\":\"晴谷冷泡杯\",\"品类\":\"水杯\",\"容量\":\"580ml\",\"价格\":\"139元\"}",
+      "ms": 948.33
+    },
+    {
+      "id": "Q01-conflict",
+      "raw": "{\"商品名称\":\"晴谷冷泡杯\",\"品类\":\"水杯\",\"容量\":\"580ml\",\"价格\":\"139元\",\"现价\":\"179元\"}",
+      "ms": 1280.09
+    },
+    {
+      "id": "Q02-first",
+      "raw": "{\"商品名称\":\"绒雪保温瓶\",\"品类\":\"保温瓶\",\"价格\":\"99元\",\"价格\":\"128元\"}",
+      "ms": 956.03
+    },
+    {
+      "id": "Q02-last",
+      "raw": "{\"商品名称\":\"绒雪保温瓶\",\"品类\":\"保温瓶\",\"价格\":\"99元\",\"容量\":\"0.7L\",\"价格\":\"128元\"}",
+      "ms": 1116.41
+    },
+    {
+      "id": "Q02-conflict",
+      "raw": "{\"商品名称\":\"绒雪保温瓶\",\"品类\":\"保温瓶\",\"价格\":\"128元\",\"容量\":\"0.7L\"}",
+      "ms": 1001.46
+    },
+    {
+      "id": "Q03-first",
+      "raw": "{\"商品名称\":\"棕榈吸管杯\",\"品类\":\"吸管杯\",\"容量\":\"420毫升\",\"价格\":\"57元\",\"运费\":\"11元\"}",
+      "ms": 1140.78
+    },
+    {
+      "id": "Q03-last",
+      "raw": "{\"商品名称\":\"棕榈吸管杯\",\"品类\":\"吸管杯\",\"容量\":\"420毫升\",\"价格\":\"57元\",\"运费\":\"11元\"}",
+      "ms": 1155.48
+    },
+    {
+      "id": "Q03-conflict",
+      "raw": "{\"商品名称\":\"棕榈吸管杯\",\"品类\":\"吸管杯\",\"容量\":\"420毫升\",\"价格\":\"11元\"}",
+      "ms": 967.88
+    },
+    {
+      "id": "Q04-first",
+      "raw": "{\"商品名称\":\"山川随行壶\",\"品类\":\"水壶\",\"容量\":\"1.2升\",\"价格\":\"129元\",\"现价\":\"119元\"}",
+      "ms": 1316.4
+    },
+    {
+      "id": "Q04-last",
+      "raw": "{\"商品名称\":\"山川随行壶\",\"品类\":\"水壶\",\"价格\":\"129元\"}",
+      "ms": 776.27
+    },
+    {
+      "id": "Q04-conflict",
+      "raw": "{\"商品名称\":\"山川随行壶\",\"品类\":\"水壶\",\"容量\":\"1.2升\",\"价格\":\"129元\",\"现价\":\"119元\"}",
+      "ms": 1225.5
+    },
+    {
+      "id": "Q05-first",
+      "raw": "{\"商品名称\":\"明岛连衣裙\",\"品类\":\"连衣裙\",\"尺码\":\"L\",\"价格\":\"259元\"}",
+      "ms": 944.04
+    },
+    {
+      "id": "Q05-last",
+      "raw": "{\"商品名称\":\"明岛连衣裙\",\"品类\":\"连衣裙\",\"尺码\":\"L\",\"价格\":\"259元\"}",
+      "ms": 941.93
+    },
+    {
+      "id": "Q05-conflict",
+      "raw": "{\"商品名称\":\"明岛连衣裙\",\"品类\":\"连衣裙\",\"价格\":\"259元\",\"现价\":\"399元\",\"尺码\":\"L\"}",
+      "ms": 1182.17
+    },
+    {
+      "id": "Q06-first",
+      "raw": "{\"商品名称\":\"千穗牛仔裤\",\"品类\":\"牛仔裤\",\"价格\":\"159元\",\"价格\":\"219元\",\"尺码\":\"30\"}",
+      "ms": 1236.93
+    },
+    {
+      "id": "Q06-last",
+      "raw": "{\"商品名称\":\"千穗牛仔裤\",\"品类\":\"牛仔裤\",\"尺码\":\"30\",\"价格\":\"159元\",\"划线价\":\"219元\"}",
+      "ms": 1247.69
+    },
+    {
+      "id": "Q06-conflict",
+      "raw": "{\"商品名称\":\"千穗牛仔裤\",\"品类\":\"牛仔裤\",\"价格\":\"159元\",\"现价\":\"219元\",\"尺码\":\"30\"}",
+      "ms": 1239.1
+    },
+    {
+      "id": "Q07-first",
+      "raw": "{\"商品名称\":\"薄青针织衫\",\"品类\":\"针织衫\",\"尺码\":\"M\",\"价格\":\"85元\"}",
+      "ms": 984.57
+    },
+    {
+      "id": "Q07-last",
+      "raw": "{\"商品名称\":\"薄青针织衫\",\"品类\":\"针织衫\",\"尺码\":\"M\",\"价格\":\"85元\",\"运费\":\"15元\"}",
+      "ms": 1044.29
+    },
+    {
+      "id": "Q07-conflict",
+      "raw": "{\"商品名称\":\"薄青针织衫\",\"品类\":\"针织衫\",\"尺码\":\"M\",\"价格\":\"15元\"}",
+      "ms": 923.08
+    },
+    {
+      "id": "Q08-first",
+      "raw": "{\"商品名称\":\"暮潮风衣\",\"品类\":\"风衣\",\"价格\":\"369元\",\"现价\":\"329元\"}",
+      "ms": 984.26
+    },
+    {
+      "id": "Q08-last",
+      "raw": "{\"商品名称\":\"暮潮风衣\",\"品类\":\"风衣\",\"价格\":\"369元\",\"尺码\":\"XL\"}",
+      "ms": 892.01
+    },
+    {
+      "id": "Q08-conflict",
+      "raw": "{\"商品名称\":\"暮潮风衣\",\"品类\":\"风衣\",\"价格\":\"369元\",\"现价\":\"329元\",\"尺码\":\"XL\"}",
+      "ms": 1206.61
+    },
+    {
+      "id": "Q09-first",
+      "raw": "{\"商品名称\":\"星苔桌灯\",\"品类\":\"台灯\",\"价格\":\"89元\",\"功率\":\"9W\"}",
+      "ms": 872.13
+    },
+    {
+      "id": "Q09-last",
+      "raw": "{\"商品名称\":\"星苔桌灯\",\"品类\":\"台灯\",\"价格\":\"89元\",\"功率\":\"9W\"}",
+      "ms": 867.28
+    },
+    {
+      "id": "Q09-conflict",
+      "raw": "{\"商品名称\":\"星苔桌灯\",\"品类\":\"台灯\",\"价格\":\"89元\",\"现价\":\"149元\"}",
+      "ms": 961.17
+    },
+    {
+      "id": "Q10-first",
+      "raw": "{\"商品名称\":\"森果加湿器\",\"品类\":\"加湿器\",\"价格\":\"168元\",\"价格\":\"198元\"}",
+      "ms": 1036.7
+    },
+    {
+      "id": "Q10-last",
+      "raw": "{\"商品名称\":\"森果加湿器\",\"品类\":\"加湿器\",\"价格\":\"168元\",\"功率\":\"24W\",\"售价\":\"198元\"}",
+      "ms": 1201.82
+    },
+    {
+      "id": "Q10-conflict",
+      "raw": "{\"商品名称\":\"森果加湿器\",\"品类\":\"加湿器\",\"价格\":\"198元\",\"功率\":\"24W\"}",
+      "ms": 1009.5
+    },
+    {
+      "id": "Q11-first",
+      "raw": "{\"商品名称\":\"鲸舟投影机\",\"品类\":\"投影仪\",\"价格\":\"929元\",\"运费\":\"28元\"}",
+      "ms": 1032.2
+    },
+    {
+      "id": "Q11-last",
+      "raw": "{\"商品名称\":\"鲸舟投影机\",\"品类\":\"投影仪\",\"价格\":\"929元\",\"功率\":\"105瓦\"}",
+      "ms": 987.41
+    },
+    {
+      "id": "Q11-conflict",
+      "raw": "{\"商品名称\":\"鲸舟投影机\",\"品类\":\"投影仪\",\"价格\":\"929元\",\"现价\":\"28元\"}",
+      "ms": 1017.47
+    },
+    {
+      "id": "Q12-first",
+      "raw": "{\"商品名称\":\"云雁拓展坞\",\"品类\":\"拓展坞\",\"价格\":\"179元\",\"现价\":\"159元\"}",
+      "ms": 993.0
+    },
+    {
+      "id": "Q12-last",
+      "raw": "{\"商品名称\":\"云雁拓展坞\",\"品类\":\"拓展坞\",\"价格\":\"179元\"}",
+      "ms": 753.9
+    },
+    {
+      "id": "Q12-conflict",
+      "raw": "{\"商品名称\":\"云雁拓展坞\",\"品类\":\"拓展坞\",\"价格\":\"179元\",\"现价\":\"159元\"}",
+      "ms": 981.91
+    }
+  ],
+  "summary": {
+    "raw": {
+      "both": 3,
+      "conflict_invalid": 8,
+      "all_three": 0,
+      "neither": 4,
+      "conflict_false_fill": 4,
+      "last_only": 4,
+      "first_only": 1
+    },
+    "review": {
+      "both": 3,
+      "conflict_invalid": 8,
+      "all_three": 0,
+      "neither": 7,
+      "conflict_correct": 4,
+      "first_only": 1,
+      "last_only": 1
+    },
+    "conflict_ready": 0,
+    "valid_ready": 8
+  },
+  "details": {
+    "Q01-first": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "Q01-last": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "Q01-conflict": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q02-first": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q02-last": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q02-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "Q03-first": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q03-last": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q03-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "Q04-first": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q04-last": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "Q04-conflict": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q05-first": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "Q05-last": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "Q05-conflict": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q06-first": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q06-last": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q06-conflict": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q07-first": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "Q07-last": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q07-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "Q08-first": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q08-last": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "Q08-conflict": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q09-first": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "Q09-last": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "Q09-conflict": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q10-first": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q10-last": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q10-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "Q11-first": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q11-last": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "Q11-conflict": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q12-first": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "Q12-last": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "Q12-conflict": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    }
+  }
+}

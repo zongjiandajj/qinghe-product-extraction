@@ -57,3 +57,27 @@ def test_order_metric_separates_invalid_objects_and_wrong_prices():
         summarize(dict(batch, inputs_sha256="bad"))
     with pytest.raises(ValueError):
         summarize(dict(batch, predictions=predictions + [predictions[0]]))
+
+
+def test_fixed_runs_replay():
+    from pathlib import Path
+
+    from app.spec_pairs import ARMS
+
+    expected = {"rules": (9, 9, 18), "varied": (3, 0, 8), "mention": (1, 0, 7)}
+    for name, adapter in ARMS.items():
+        batch = json.loads(Path(f"docs/results/quote-order/{name}.json").read_text())
+        assert (batch["model"], batch["adapter"], batch["device"]) == (
+            name,
+            adapter,
+            "mps" if adapter else "cpu",
+        )
+        scores = summarize(batch)
+        assert all(batch[k] == v for k, v in scores.items())
+        result = scores["summary"]
+        assert result["raw"]["all_three"] == result["conflict_ready"] == 0
+        assert (
+            result["raw"]["both"],
+            result["review"]["all_three"],
+            result["valid_ready"],
+        ) == expected[name]
