@@ -1,0 +1,258 @@
+{
+  "model": "rules",
+  "adapter": "",
+  "device": "cpu",
+  "inputs_sha256": "2ae6a50bb16a3cbd8fe7dc13a7b52569f7610da0ab27a7ea25a2f08c6fa93d20",
+  "predictions": [
+    {
+      "id": "W01-absent",
+      "raw": "{\"商品名称\": \"观澜旅行电源\", \"品类\": \"移动电源\", \"价格\": \"318元\"}",
+      "ms": 0.09
+    },
+    {
+      "id": "W01-present",
+      "raw": "{\"商品名称\": \"观澜旅行电源\", \"品类\": \"移动电源\", \"价格\": \"318元\", \"功率\": \"45W\"}",
+      "ms": 0.03
+    },
+    {
+      "id": "W02-absent",
+      "raw": "{}",
+      "ms": 0.01
+    },
+    {
+      "id": "W02-present",
+      "raw": "{}",
+      "ms": 0.01
+    },
+    {
+      "id": "W03-absent",
+      "raw": "{\"商品名称\": \"幕海露营灯\", \"品类\": \"露营灯\", \"价格\": \"239元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "W03-present",
+      "raw": "{\"商品名称\": \"幕海露营灯\", \"品类\": \"露营灯\", \"价格\": \"239元\", \"功率\": \"0.018kW\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "W04-absent",
+      "raw": "{}",
+      "ms": 0.01
+    },
+    {
+      "id": "W04-present",
+      "raw": "{}",
+      "ms": 0.02
+    },
+    {
+      "id": "V01-absent",
+      "raw": "{\"商品名称\": \"明沙滤水壶\", \"品类\": \"滤水壶\", \"价格\": \"86元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "V01-present",
+      "raw": "{\"商品名称\": \"明沙滤水壶\", \"品类\": \"滤水壶\", \"价格\": \"86元\", \"容量\": \"1.2L\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "V02-absent",
+      "raw": "{}",
+      "ms": 0.01
+    },
+    {
+      "id": "V02-present",
+      "raw": "{}",
+      "ms": 0.01
+    },
+    {
+      "id": "V03-absent",
+      "raw": "{\"商品名称\": \"荷雨净水杯\", \"品类\": \"净水杯\", \"价格\": \"79元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "V03-present",
+      "raw": "{\"商品名称\": \"荷雨净水杯\", \"品类\": \"净水杯\", \"价格\": \"79元\", \"容量\": \"450毫升\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "V04-absent",
+      "raw": "{}",
+      "ms": 0.01
+    },
+    {
+      "id": "V04-present",
+      "raw": "{}",
+      "ms": 0.01
+    },
+    {
+      "id": "S01-absent",
+      "raw": "{\"商品名称\": \"白桦滑雪衫\", \"品类\": \"滑雪衫\", \"版型\": \"宽松\", \"价格\": \"276元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "S01-present",
+      "raw": "{\"商品名称\": \"白桦滑雪衫\", \"品类\": \"滑雪衫\", \"版型\": \"宽松\", \"价格\": \"276元\", \"尺码\": \"XL\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "S02-absent",
+      "raw": "{}",
+      "ms": 0.01
+    },
+    {
+      "id": "S02-present",
+      "raw": "{}",
+      "ms": 0.01
+    },
+    {
+      "id": "S03-absent",
+      "raw": "{\"商品名称\": \"扶桑棒球服\", \"品类\": \"棒球服\", \"型号\": \"XL-202\", \"价格\": \"189元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "S03-present",
+      "raw": "{\"商品名称\": \"扶桑棒球服\", \"品类\": \"棒球服\", \"型号\": \"XL-202\", \"价格\": \"189元\", \"尺码\": \"165/88A\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "S04-absent",
+      "raw": "{}",
+      "ms": 0.01
+    },
+    {
+      "id": "S04-present",
+      "raw": "{}",
+      "ms": 0.01
+    }
+  ],
+  "summary": {
+    "raw": {
+      "paired": 6,
+      "pairs": [
+        "W01",
+        "W03",
+        "V01",
+        "V03",
+        "S01",
+        "S03"
+      ],
+      "invalid": 0,
+      "false_fill": 0,
+      "miss": 6,
+      "wrong": 0
+    },
+    "review": {
+      "paired": 6,
+      "pairs": [
+        "W01",
+        "W03",
+        "V01",
+        "V03",
+        "S01",
+        "S03"
+      ],
+      "invalid": 0,
+      "false_fill": 0,
+      "miss": 6,
+      "wrong": 0
+    }
+  },
+  "details": {
+    "W01-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "W01-present": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "W02-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "W02-present": {
+      "raw": "miss",
+      "review": "miss"
+    },
+    "W03-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "W03-present": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "W04-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "W04-present": {
+      "raw": "miss",
+      "review": "miss"
+    },
+    "V01-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "V01-present": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "V02-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "V02-present": {
+      "raw": "miss",
+      "review": "miss"
+    },
+    "V03-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "V03-present": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "V04-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "V04-present": {
+      "raw": "miss",
+      "review": "miss"
+    },
+    "S01-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "S01-present": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "S02-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "S02-present": {
+      "raw": "miss",
+      "review": "miss"
+    },
+    "S03-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "S03-present": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "S04-absent": {
+      "raw": "correct",
+      "review": "correct"
+    },
+    "S04-present": {
+      "raw": "miss",
+      "review": "miss"
+    }
+  }
+}

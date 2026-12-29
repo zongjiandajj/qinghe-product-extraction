@@ -50,3 +50,28 @@ def test_only_an_intact_pair_gets_credit():
         summarize(dict(batch, inputs_sha256="bad"))
     with pytest.raises(ValueError):
         summarize(dict(batch, predictions=predictions + [predictions[0]]))
+
+
+def test_archive_replay_and_checkpoints():
+    from pathlib import Path
+
+    from app.domain import Item, rules
+    from scripts.spec_pairs import ARMS
+
+    root = Path("docs/results/spec-pairs")
+    expected = {"rules": (6, 6, 0), "varied": (2, 3, 13), "mention": (6, 8, 7)}
+    for name, adapter in ARMS.items():
+        batch = json.loads((root / f"{name}.json").read_text())
+        assert (batch["model"], batch["adapter"], batch["device"]) == (
+            name,
+            adapter,
+            "mps" if adapter else "cpu",
+        )
+        assert all(r["ms"] >= 0 for r in batch["predictions"])
+        result = summarize(batch)
+        assert result["summary"] == batch["summary"] and result["details"] == batch["details"]
+        raw, review = (result["summary"][k] for k in ("raw", "review"))
+        assert (raw["paired"], review["paired"], raw["invalid"]) == expected[name]
+        if name == "rules":
+            for row, prediction in zip(cases(), batch["predictions"], strict=True):
+                assert rules(Item(category=row["category"], text=row["text"])) == prediction["raw"]
