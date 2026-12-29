@@ -56,6 +56,9 @@ NON_SALE = re.compile(
     r"原价|划线价|运费|邮费|订金|定金|尾款|赠品|建议零|推荐零|参考零|建议|推荐|参考|最低|最高|"
     r"起步|预估|美元|\$|非|不是|并非|不能按|不按)[ :为是]*$"
 )
+# Skip only a complete cancelled label. A pending, questioned or compound
+# amount must remain visible to conflict detection.
+CANCELLED_LABEL = re.compile(rf"{MONEY}\s*(?:已被|已)?(?:作废|无效|取消)")
 RETRACTED = re.compile(r"\s*(?:已|已被)?(?:作废|无效|有误|写错|取消|错误|待确认|待定)")
 OPEN_PRICE = re.compile(rf"\s*(?:[-~—–至到或/、]\s*{MONEY}|起(?:售|步)?|以上|以下|左右|上下|以内)")
 FOREIGN_OR_RATE = re.compile(
@@ -126,6 +129,8 @@ def tagged(text):
         if pair:
             key, val = pair.groups()
             key = ALIASES.get(key, key)
+            if key == "价格" and CANCELLED_LABEL.fullmatch(val):
+                continue
             if val not in UNKNOWN:
                 pairs.setdefault(key, []).append(val)
     return pairs

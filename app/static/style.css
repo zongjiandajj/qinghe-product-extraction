@@ -853,3 +853,11 @@ th {
 
 .bundle { margin: 14px 0; padding: 12px 14px; background: #edf6f1; border-radius: 10px; }
 .bundle p { font-size: 13px; color: #465f58; line-height: 1.6; margin: 6px 0 0; }
+#quote-methods { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr)); gap:10px; }
+#quote-methods button { display:grid; text-align:left; gap:6px; padding:13px; white-space:normal; }
+#quote-methods button[aria-pressed=true] { background:#e7f6ef; border-color:#247458; color:#0d5b44; }
+#quote-cases article { border-bottom:1px solid var(--line); padding:14px 0; }
+#quote-cases .row, #quote-order-panel > .row { flex-wrap:wrap; }
+#quote-cases details { margin-top:8px; }
+#quote-cases .bad { color:#a54421; }
+#quote-cases .ok { color:#126948; }

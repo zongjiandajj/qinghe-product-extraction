@@ -60,3 +60,44 @@ def test_old_price_does_not_conflict_with_current_price():
     report = check("原售价99元，整件报价129元。", "129元")
     assert report["values"]["价格"] == "129.00"
     assert not report["conflicts"] and not report["issues"]
+
+
+@pytest.mark.parametrize("suffix", ["已作废", "已被取消", "无效", " 已取消"])
+@pytest.mark.parametrize("first", [True, False])
+def test_an_explicitly_withdrawn_tag_cannot_mask_the_only_live_price(suffix, first):
+    from app.domain import review_candidates, rules
+
+    old = "现价：119元" + suffix
+    active = "售价：129元"
+    text = "商品名称：松雨杯；品类：水杯；容量：600ml；" + "；".join(
+        [old, active] if first else [active, old]
+    )
+    item = Item(category="杯壶", text=text)
+    result = review_candidates(item, rules(item))
+    assert result["values"]["价格"] == "129.00" and not result["issues"]
+    assert not result["required_missing"]
+    assert [v["quote"] for v in result["amounts"] if v["kind"] == "excluded"] == ["119元"]
+    assert "价格" not in check(text, "119元")["values"]
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "现价：119元",
+        "现价：119元待确认",
+        "现价：119元已作废吗",
+        "现价：119元已作废或继续使用",
+        "现价：119元取消后待定",
+    ],
+)
+def test_live_or_ambiguous_alternative_still_blocks_approval(other):
+    result = check("售价：129元；" + other, "129元")
+    assert "价格" not in result["values"] and result["issues"]
+
+
+def test_only_withdrawn_label_is_not_a_price():
+    from app.domain import rules
+
+    item = Item(category="服饰", text="售价：99元已作废")
+    assert "价格" not in json.loads(rules(item))
+    assert "价格" in check(item.text)["required_missing"]

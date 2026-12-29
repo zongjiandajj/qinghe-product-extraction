@@ -334,6 +334,31 @@ def exercise(port, shots):
         if shots:
             page.locator("#order-trial").screenshot(path=shots / "target-order.png")
         page.set_viewport_size({"width": 320, "height": 844})
+        click("报价顺序 · 12 组")
+        expect(page.locator("#quote-group")).to_have_value("Q04")
+        expect(page.locator("#quote-cases article")).to_have_count(3)
+        expect(page.locator("#quote-cases article").first).to_contain_text("待人工确认")
+        expect(page.locator("#quote-cases article").last).to_contain_text("不具备入库条件")
+        for name in ("rules", "varied", "mention", "current"):
+            page.locator(f'#quote-methods button[data-method="{name}"]').click()
+            expect(page.locator("#quote-group")).to_have_value("Q04")
+            expect(page.locator("#quote-ready")).to_contain_text("0 / 12 条")
+            if name == "rules":
+                expect(page.locator("#quote-cases article").first).to_contain_text("不具备入库条件")
+        page.locator("#quote-cases summary").nth(1).click()
+        expect(page.locator("#quote-cases pre").nth(1)).to_contain_text("129元")
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 910})
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+            if shots and width == 1440:
+                page.locator("#quote-order-panel").screenshot(path=shots / "quote-order.png")
+        page.select_option("#quote-group", "Q12")
+        expect(page.locator("#quote-cases")).to_contain_text("云雁拓展坞")
+        with page.expect_download() as quote_data:
+            page.locator("#quote-order-panel a").click()
+        values = json.loads(quote_data.value.path().read_text())
+        assert len(values["rows"]) == 36
+        page.set_viewport_size({"width": 320, "height": 844})
         click("规格缺失 · 12 组")
         expect(page.locator("#spec-id option")).to_have_count(12)
         expect(page.locator("#spec-result article").first).to_contain_text("误填")

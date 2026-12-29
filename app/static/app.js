@@ -1332,7 +1332,62 @@ function specPanel(data) {
 }
 
 
-const splits = ["spec-pairs","test","challenge","pairs","forms","wording","distractions","target-order"];
+function quoteOrderPanel(data) {
+  const names = {rules:"原标签规则", varied:"固定顺序 LoRA", mention:"原文顺序 LoRA", current:"现行标签规则"};
+  const titles = {first:"售价在前",last:"售价在后",conflict:"报价冲突"};
+  const verdict = {correct:"正确", invalid:"契约无效", miss:"漏填", wrong:"错值", false_fill:"误填"};
+  const ids = data.rows.filter(row => row.id.endsWith("-first")).map(row => row.id.split("-")[0]);
+  const html = Object.entries(names).map(([key,name]) => {
+    const s = data.arms[key].summary;
+    return `<button type="button" data-method="${key}" aria-pressed="${key === "current"}">
+      <b>${name}</b><span>三项通过　${s.raw.all_three} → ${s.review.all_three} / 12 组</span>
+      <small>可复核入库　${s.valid_ready} / 24 条有效报价</small></button>`;
+  }).join("");
+  $("metrics").innerHTML = `<section class="card paired wording" id="quote-order-panel">
+    <div class="row spread"><h2>换个顺序，售价还能抽对吗？</h2>
+    <a href="/api/quote-order" download="quote-order.json">下载全部对照 ↓</a></div>
+    <p>同一件商品先交换两笔金额的位置，再改成两笔都有效。前两条须摘对售价，第三条须留空。对比原始输出 → 复核候选。</p>
+    <div id="quote-methods">${html}</div>
+    <p id="quote-ready"></p>
+    <div class="row"><label for="quote-group">查看商品</label>
+      <select id="quote-group">${ids.map((id,i) => `<option value="${esc(id)}">${esc(id)} · ${esc(data.rows[i*3].category)}</option>`).join("")}</select>
+      <small>切换方案保留当前商品</small></div>
+    <div id="quote-cases" aria-live="polite"></div>
+    <p>这是 12 件合成商品的开发实验。前三种方案为历史归档，现行规则在观察到作废标签误拦后调整。具备入库条件仍需人工批准。</p>
+  </section>`;
+  let method = "current";
+  $("quote-group").value = "Q04";
+  function render() {
+    const selected = data.arms[method];
+    const summary = selected.summary;
+    $("quote-ready").textContent = "两种顺序都抽对售价的原始输出 " + summary.raw.both +
+      " / 12 组。冲突时仍具备入库条件的记录 " + summary.conflict_ready + " / 12 条。";
+    const id = $("quote-group").value;
+    const rows = data.rows.filter(row => row.id.startsWith(id + "-"));
+    const common = rows[0].text.split("；").slice(0,-2).join("；");
+    $("quote-cases").innerHTML = `<div class="wording-source">${esc(common)}</div>` +
+      rows.map(row => {
+        const d = selected.details[row.id];
+        const side = row.id.split("-")[1];
+        const score = (stage,title) => `<span>${title} <b class="${d[stage] === "correct" ? "ok":"bad"}">${verdict[d[stage]]}</b></span>`;
+        return `<article><b>${titles[side]} · 应${row.target ? "填 " + esc(row.target) : "留空"}</b>
+          <p><mark>${esc(row.text.slice(common.length+1))}</mark></p>
+          <div class="row">${score("raw","原始")}${score("review","复核")}<small>${d.ready ? "待人工确认" : "不具备入库条件"}</small></div>
+          <details><summary>查看原始输出</summary><pre>${esc(selected.output[row.id])}</pre></details></article>`;
+      }).join("");
+  }
+  $("quote-methods").onclick = event => {
+    const button = event.target.closest("button[data-method]");
+    if (!button) return;
+    method = button.dataset.method;
+    for (const b of $("quote-methods").children) b.setAttribute("aria-pressed", String(b === button));
+    render();
+  };
+  $("quote-group").onchange = render;
+  render();
+}
+
+const splits = ["quote-order","spec-pairs","test","challenge","pairs","forms","wording","distractions","target-order"];
 let split = "test";
 for (const id of splits)
   $(id).onclick = guard(async () => {
@@ -1343,11 +1398,12 @@ let benchmarkRequest = 0;
 async function benchmark(checkpoint = "best") {
   const request = ++benchmarkRequest;
   const selected = split, visit = nonce;
-  const paths = {"spec-pairs":"spec-pairs","target-order":"target-order", distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
+  const paths = {"quote-order":"quote-order","spec-pairs":"spec-pairs","target-order":"target-order", distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
   const data = await api(paths[selected] || "benchmarks?split=" + selected);
   if (request !== benchmarkRequest || split !== selected || visit !== nonce) return;
   for (const id of splits)
     $(id).classList.toggle("active", selected === id);
+  if (selected === "quote-order") return quoteOrderPanel(data);
   if (selected === "spec-pairs") return specPanel(data);
   if (selected === "target-order") return targetOrderPanel(data);
   if (selected === "distractions") return distractionPanel(data);

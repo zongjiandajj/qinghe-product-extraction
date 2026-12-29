@@ -210,3 +210,7 @@ python -m scripts.check_evidence products.json evidence.json
 ```
 
 [检查脚本](../scripts/check_evidence.py)不连接数据库，不加载模型。未补交过的批次可使用「导出本批」的 JSON。存在补交时，须使用带“原条目”的整批 JSON。脚本按顺序比较商品字段和编号，检查补交链，并用当前业务规则从最终资料重算字段、金额和证据位置。核对失败时退出码为 1。规则版本不同也可能造成差异。两个文件内容一致不能证明文件来源，也无法证明供应商写的内容属实。
+
+### 报价顺序
+
+`GET /api/quote-order` 返回 [36 条合成输入](quote-order.md)（`rows`）与四组结果（`arms`）。`rules`、`varied`、`mention` 保留归档时的复核结论，核对输入指纹、模型标识、原始判分并重计汇总。`current` 现场运行标签规则和复核。各组的 `output`、`details` 按输入编号关联，`summary` 分开统计原始和复核结果。此接口不访问商品库或模型。

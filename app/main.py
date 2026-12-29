@@ -23,6 +23,7 @@ from app.forms import report as forms_report
 from app.imports import LIMIT, ImportSource, inspect_source, require_unique_keys
 from app.inference import REPO, engine
 from app.prices import report as price_report
+from app.quote_order import report as quote_order_report
 from app.review_summary import review_summary
 from app.spec_pairs import report as spec_report
 from app.store import Conflict, Missing, Store
@@ -132,6 +133,10 @@ def create_app(path=None, predict=None, kind=None):
             k: json.loads((ROOT / "docs/results" / f"{prefix}{k}.json").read_text())
             for k in ("rules", "base", "adapter")
         }
+
+    @api.get("/api/quote-order")
+    def quote_order():
+        return quote_order_report(ROOT / "docs/results/quote-order")
 
     @api.get("/api/spec-pairs")
     def spec_pairs():

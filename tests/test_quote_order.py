@@ -5,8 +5,8 @@ import pytest
 
 from app.distractions import fingerprint
 from app.domain import clean
+from app.quote_order import cases, summarize
 from scripts.dataset import read
-from scripts.quote_order import cases, summarize
 
 
 def test_one_price_before_or_after_distractor_and_two_live_prices():
@@ -62,6 +62,7 @@ def test_order_metric_separates_invalid_objects_and_wrong_prices():
 def test_fixed_runs_replay():
     from pathlib import Path
 
+    from app.quote_order import aggregate
     from app.spec_pairs import ARMS
 
     expected = {"rules": (9, 9, 18), "varied": (3, 0, 8), "mention": (1, 0, 7)}
@@ -73,11 +74,47 @@ def test_fixed_runs_replay():
             "mps" if adapter else "cpu",
         )
         scores = summarize(batch)
-        assert all(batch[k] == v for k, v in scores.items())
-        result = scores["summary"]
+        result = aggregate(batch["details"])
+        assert batch["summary"] == result
+        assert result["raw"] == scores["summary"]["raw"]
+        assert all(r["raw"] == scores["details"][k]["raw"] for k, r in batch["details"].items())
+        assert {
+            k.split("-")[0] for k, r in batch["details"].items() if scores["details"][k] != r
+        } <= {"Q04", "Q08", "Q12"}
         assert result["raw"]["all_three"] == result["conflict_ready"] == 0
         assert (
             result["raw"]["both"],
             result["review"]["all_three"],
             result["valid_ready"],
         ) == expected[name]
+
+
+def test_live_rules_against_frozen_outputs(tmp_path):
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.quote_order import report
+
+    root = Path("docs/results/quote-order")
+    result = report(root)
+    with TestClient(create_app(tmp_path / "new.db", kind="rules")) as client:
+        assert client.get("/api/quote-order").raise_for_status().json() == result
+        assert not client.get("/api/jobs").json()
+    old, new = [result["arms"][name] for name in ("rules", "current")]
+    assert new["summary"]["review"]["all_three"] == 12
+    assert new["summary"]["valid_ready"] == 24 and new["summary"]["conflict_ready"] == 0
+    assert old["summary"]["valid_ready"] == 18
+    assert {k for k in old["output"] if old["output"][k] != new["output"][k]} == {
+        "Q04-last",
+        "Q08-last",
+        "Q12-last",
+    }
+    for path in root.glob("*.json"):
+        (tmp_path / path.name).write_bytes(path.read_bytes())
+    changed = json.loads((tmp_path / "rules.json").read_text())
+    changed["summary"]["valid_ready"] += 1
+    (tmp_path / "rules.json").write_text(json.dumps(changed))
+    with pytest.raises(ValueError, match="归档判分"):
+        report(tmp_path)
