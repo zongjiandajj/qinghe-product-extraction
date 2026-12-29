@@ -272,11 +272,32 @@ def evidence_start(text, key, value):
     return min(candidates)[1]
 
 
+def contract_errors(category, obj):
+    """Explain invalid structure without echoing arbitrary output keys or values."""
+    if not isinstance(obj, dict):
+        return ["顶层必须是对象"]
+    contract = schema(category)
+    allowed = contract["properties"]
+    other = set(sum(EXTRA.values(), [])) - set(allowed)
+    problems = []
+    for key in sorted(set(obj) & other):
+        problems.append(f"{key}不属于{category}类目")
+    extra = set(obj) - set(allowed) - other
+    if extra:
+        problems.append(f"含 {len(extra)} 个未定义字段")
+    for error in Draft202012Validator(contract).iter_errors(obj):
+        if error.path and error.path[0] in allowed:
+            problems.append(error.path[0] + "需为 1 至 180 字的非空字符串")
+        elif error.validator != "additionalProperties":
+            problems.append("字段结构不符合要求")
+    return list(dict.fromkeys(problems))
+
+
 def inspect(item, raw):
     obj = parse(raw)
-    errors = list(Draft202012Validator(schema(item.category)).iter_errors(obj))
+    errors = contract_errors(item.category, obj)
     if errors:
-        raise ValueError("JSON Schema 校验失败，请检查类目、字段名和字符串类型")
+        raise ValueError("JSON Schema 校验失败 · " + "、".join(errors))
     text = clean(item.text)
     pairs = tagged(text)
     issues = []

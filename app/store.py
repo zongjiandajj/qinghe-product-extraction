@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from app.domain import Item, clean, inspect, review_candidates, review_fields
+from app.domain import Item, clean, review_candidates, review_fields
 from app.inference import Hybrid
 
 DDL = """
@@ -206,7 +206,9 @@ class Store:
                 report = review_candidates(item, raw)
             except ValueError as exc:
                 error = str(exc)
-                report = inspect(item, "{}")
+        if error:
+            # Keep independent source conflicts visible during manual recovery.
+            report = review_fields(item, "{}")
         ms = round((time.perf_counter() - start) * 1000)
         state = "failed" if error else "review"
         with self.connect(True) as db:

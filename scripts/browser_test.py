@@ -356,6 +356,17 @@ def exercise(port, shots):
         page.select_option("#spec-filter", "failed")
         page.select_option("#spec-id", "W01")
         expect(page.locator("#spec-result")).to_contain_text("契约无效")
+        expect(page.locator("#spec-result")).to_contain_text("未定义字段")
+        page.select_option("#spec-filter", "invalid")
+        page.click('#spec-arms [data-arm="mention"]')
+        expect(page.locator("#spec-id option")).to_have_count(4)
+        page.select_option("#spec-id", "W01")
+        expect(page.locator("#spec-result")).to_contain_text("容量不属于数码类目")
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 940})
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+            if shots and width == 390:
+                page.locator("#spec-panel").screenshot(path=shots / "contract-mobile.png")
         with page.expect_download() as spec_file:
             page.locator("#spec-panel a").click()
         assert len(json.loads(spec_file.value.path().read_text())["groups"]) == 12

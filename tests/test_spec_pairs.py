@@ -103,3 +103,30 @@ def test_spec_report_rejects_stale_results(tmp_path, key):
     (tmp_path / "rules.json").write_text(json.dumps(batch))
     with pytest.raises(ValueError):
         report(tmp_path)
+
+
+def test_contract_diagnosis_matches_frozen_verdict():
+    from pathlib import Path
+
+    from app.domain import contract_errors
+    from app.spec_pairs import report
+
+    assert contract_errors("杯壶", []) == ["顶层必须是对象"]
+    assert len(contract_errors("杯壶", {"容量": "", "价格": 5, "颜色": "x" * 181})) == 3
+    arms = report(Path("docs/results/spec-pairs"))["arms"]
+    counts = {}
+    for name, arm in arms.items():
+        reasons = Counter()
+        for row in arm["details"].values():
+            assert bool(row["problems"]) == (row["raw"]["status"] == "invalid")
+            reasons.update(row["problems"])
+        counts[name] = dict(reasons)
+    assert counts == {
+        "rules": {},
+        "varied": {
+            "含 1 个未定义字段": 13,
+            "价格需为 1 至 180 字的非空字符串": 1,
+            "功率需为 1 至 180 字的非空字符串": 1,
+        },
+        "mention": {"含 1 个未定义字段": 5, "容量不属于数码类目": 2},
+    }

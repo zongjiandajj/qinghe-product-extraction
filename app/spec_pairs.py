@@ -6,7 +6,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from app.distractions import fingerprint
-from app.domain import EXTRA, Item, parse, review_candidates, schema
+from app.domain import EXTRA, Item, contract_errors, parse, review_candidates, schema
 
 ARMS = {
     "rules": "",
@@ -122,7 +122,12 @@ def report(folder):
         for row in rows:
             key = row["id"]
             values = inspect_output(row, raw[key])
+            try:
+                problems = contract_errors(row["category"], parse(raw[key]))
+            except ValueError:
+                problems = ["JSON 解析失败或字段重复"]
             details[key] = dict(
+                problems=problems,
                 output=raw[key],
                 **{
                     stage: dict(

@@ -679,3 +679,23 @@ def test_competing_measurements_block_preview_and_approval(client):
     ]
     assert decision(client, row, fields=fields).status_code == 422
     assert client.get(f"/api/jobs/{job}/export").status_code == 409
+
+
+@pytest.mark.parametrize("output", ["{", '{"容量":"1L","用户私有字段":"123"}', None])
+def test_empty_model_result_keeps_independent_source_checks(tmp_path, output):
+    def infer(item):
+        if output is None:
+            raise RuntimeError("private debug")
+        return output
+
+    item = dict(category="数码", text="品名:双口电源;品类:电源;输入20W;输出65W;价格:99元")
+    with TestClient(create_app(tmp_path / "failed.db", infer, "adapter")) as c:
+        row = wait(c, submit(c, [item]))[0]
+        assert row["status"] == "failed" and not row["report"]["values"]
+        assert len(row["report"]["conflicts"]["功率"]) == 2
+        assert "用户私有字段" not in row["error"] and "private" not in row["error"]
+        if output and "容量" in output:
+            assert "容量不属于数码类目" in row["error"] and "1 个未定义字段" in row["error"]
+        fields = {"商品名称": "双口电源", "品类": "电源", "功率": "65W", "价格": "99元"}
+        assert not preview(c, row, fields).json()["approvable"]
+        assert decision(c, row, fields=fields).status_code == 422

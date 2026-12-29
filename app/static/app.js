@@ -1271,7 +1271,7 @@ function specPanel(data) {
     <div id="spec-arms" aria-label="选择方案">${buttons}</div>
     <div class="row">
       <label for="spec-filter">筛选</label>
-      <select id="spec-filter"><option value="all">全部</option><option value="fixed">复核纠正</option><option value="failed">复核仍未通过</option></select>
+      <select id="spec-filter"><option value="all">全部</option><option value="fixed">复核纠正</option><option value="failed">复核仍未通过</option><option value="invalid">原始契约无效</option></select>
       <label for="spec-id">对照组</label><select id="spec-id"></select>
     </div>
     <div id="spec-result" aria-live="polite"></div>
@@ -1295,6 +1295,7 @@ function specPanel(data) {
         const item = details[g.id + "-" + side];
         return `<article><b>${i ? "补充后 · 应摘录 " + esc(g.target) : "补充前 · 应留空"}</b>
           ${outcome("原始输出",item.raw)}${outcome("复核候选",item.review)}
+          ${item.problems.length ? `<p class="bad">原始契约 · ${esc(item.problems.join("、"))}</p>` : ""}
           <details><summary>查看模型或规则原文</summary><pre>${esc(item.output)}</pre></details></article>`;
       }).join("")}</div>`;
   }
@@ -1304,6 +1305,8 @@ function specPanel(data) {
     const {raw, review} = data.arms[arm].summary;
     const previous = picker.value || "W02";
     const groups = data.groups.filter(g => {
+      if (filter.value === "invalid") return ["absent","present"].some(side =>
+        data.arms[arm].details[g.id + "-" + side].raw.status === "invalid");
       const passed = review.pairs.includes(g.id);
       return filter.value === "all" || (filter.value === "fixed" ? passed && !raw.pairs.includes(g.id) : !passed);
     });
