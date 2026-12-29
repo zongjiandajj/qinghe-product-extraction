@@ -1,0 +1,95 @@
+"""Compare a resolved JSON export to its evidence without connecting to SQLite."""
+
+import argparse
+import re
+from pathlib import Path
+
+from app.domain import Item, clean, parse, review_fields
+from app.store import dump
+
+
+def verify(products, bundle):
+    try:
+        return _verify(products, bundle)
+    except (KeyError, AttributeError, TypeError, IndexError, RecursionError) as exc:
+        raise ValueError("文件结构不完整") from exc
+
+
+def _verify(products, bundle):
+    if type(bundle["version"]) is not int or bundle["version"] != 1:
+        raise ValueError("不支持的证据版本")
+    items = bundle["items"]
+    if not (
+        isinstance(products, list)
+        and isinstance(items, list)
+        and 0 < len(products) == len(items) <= 50
+    ):
+        raise ValueError("商品数量不匹配或超出单批上限")
+    direct = all("原条目" not in product for product in products)
+    if direct and any(row["revisions"] for row in items):
+        raise ValueError("含补交的批次请使用整批导出文件")
+    checked = revisions = previous = 0
+    seen = set()
+    for n, (product, row) in enumerate(zip(products, items, strict=True), 1):
+        prefix = f"第 {n} 件"
+        if not isinstance(row["revisions"], list) or row["source"] != clean(row["source"]):
+            raise ValueError(prefix + "的版本或原文格式不符")
+        chain = [*row["revisions"], row]
+        ids = [node["id"] for node in chain]
+        if (
+            not all(type(i) is int and i > 0 for i in ids)
+            or ids != sorted(set(ids))
+            or seen.intersection(ids)
+            or type(row["original"]) is not int
+            or row["original"] != ids[0]
+            or ids[0] <= previous
+            or chain[0]["job"] != bundle["job"]
+            or not all(re.fullmatch("[a-f0-9]{32}", node["job"]) for node in chain)
+        ):
+            raise ValueError(prefix + "的批次、顺序或补交关系不符")
+        previous = ids[0]
+        seen.update(ids)
+        for old in row["revisions"]:
+            if not old["reason"].strip() or not old["source"].strip():
+                raise ValueError(prefix + "的退回记录不完整")
+        expected = {"原条目": ids[0], "id": row["id"], "类目": row["category"], **row["values"]}
+        if direct:
+            expected.pop("原条目")
+        if dump(product) != dump(expected):
+            raise ValueError(prefix + "的商品字段与证据不符")
+        try:
+            item = Item(category=row["category"], text=row["source"])
+            fields = {k: span["quote"] for k, span in row["evidence"].items()}
+            result = review_fields(item, dump(fields))
+        except ValueError as exc:
+            raise ValueError(prefix + "的商品资料或字段不符合当前规范") from exc
+        if (
+            result["issues"]
+            or result["required_missing"]
+            or dump(result["evidence"]) != dump(row["evidence"])
+            or result["values"] != row["values"]
+        ):
+            raise ValueError(prefix + "的证据与当前规则复算结果不一致")
+        checked += len(fields)
+        revisions += len(chain) - 1
+    return f"通过 · {len(items)} 件商品，{revisions} 次补交，{checked} 处字段证据"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("products", type=Path)
+    parser.add_argument("evidence", type=Path)
+    args = parser.parse_args()
+    try:
+        print(
+            verify(
+                parse(args.products.read_text(encoding="utf-8-sig")),
+                parse(args.evidence.read_text(encoding="utf-8-sig")),
+            )
+        )
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"核对失败 · {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -237,6 +237,16 @@ def create_app(path=None, predict=None, kind=None):
     def reconciliation(job: str):
         return store.reconciliation(job)
 
+    @api.get("/api/jobs/{job}/evidence")
+    def export_evidence(job: str):
+        return JSONResponse(
+            store.evidence_bundle(job),
+            headers={
+                "Content-Disposition": f'attachment; filename="evidence-{job}.json"',
+                "Cache-Control": "private, no-store",
+            },
+        )
+
     @api.get("/api/jobs/{job}/export")
     def export(
         job: str,

@@ -508,6 +508,14 @@ def exercise(port, shots):
             panel.get_by_text("JSON ↓", exact=True).click()
         product = json.loads(completed.value.path().read_text())[0]
         assert product["价格"] == "109.00" and product["原条目"] != product["id"]
+        with page.expect_download() as receipt:
+            panel.get_by_text("下载入库证据 JSON ↓", exact=True).click()
+        (item,) = json.loads(receipt.value.path().read_text())["items"]
+        assert item["values"]["价格"] == product["价格"]
+        assert item["revisions"][0]["id"] == product["原条目"]
+        assert item["original"] == product["原条目"] and item["id"] == product["id"]
+        price = item["evidence"]["价格"]
+        assert item["source"][price["start"] : price["end"]] == "109元"
         panel.locator("[data-item]").click()
         expect(panel).to_be_hidden()
         expect(page.locator("#review .status")).to_have_text("已入库")

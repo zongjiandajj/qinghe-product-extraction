@@ -267,7 +267,8 @@ $("summary").onclick = guard(async () => {
       </select></label>
     </div>
     <div id="summary-rows" aria-live="polite"></div>
-    <a class="link" href="${summaryURL}" download="review-${esc(id)}.json">下载本次小结 JSON ↓</a>`;
+    <a class="link" href="${summaryURL}" download="review-${esc(id)}.json">下载本次小结 JSON ↓</a>
+    ${data.total && data.total === data.approved ? evidenceLink(id) : ""}`;
   if ($("track-returns")) $("track-returns").onclick = () => trackReturns(id);
   const labels = {added:"补充",removed:"清空",changed:"替换"};
   function draw() {
@@ -293,6 +294,13 @@ $("summary").onclick = guard(async () => {
   draw();
   summaryDialog.showModal();
 });
+
+function evidenceLink(id) {
+  return `<aside class="bundle">
+    <a class="link" download href="/api/jobs/${esc(id)}/evidence">下载入库证据 JSON ↓</a>
+    <p>含供应商资料、历次退回原因和最终字段出处，仅供内部复核。</p>
+  </aside>`;
+}
 
 async function trackReturns(id) {
   const button = $("track-returns");
@@ -321,6 +329,7 @@ async function trackReturns(id) {
     </div>
     ${data.complete ? `<div class="row">整批导出 ${["csv","json"].map(fmt =>
       `<a class="link" download href="/api/jobs/${id}/export?scope=resolved&format=${fmt}">${fmt.toUpperCase()} ↓</a>`).join("")}</div>` : ""}
+    ${data.complete ? evidenceLink(id) : ""}
     <p>核对结果不改变原批次的退回记录。重新打开可更新进度。</p>`;
   $("summary-rows").onclick = guard(async event => {
     const row = event.target.closest("[data-item]");

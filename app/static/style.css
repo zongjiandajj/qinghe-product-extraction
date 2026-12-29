@@ -850,3 +850,6 @@ th {
 #spec-result article p { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 #spec-result article strong { display:inline-block; padding:2px 8px; border-radius:6px; font-size:14px; letter-spacing:0; margin:0; }
 #spec-result .bad { background:#fff1e8; }
+
+.bundle { margin: 14px 0; padding: 12px 14px; background: #edf6f1; border-radius: 10px; }
+.bundle p { font-size: 13px; color: #465f58; line-height: 1.6; margin: 6px 0 0; }

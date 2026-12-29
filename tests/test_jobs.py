@@ -699,3 +699,128 @@ def test_empty_model_result_keeps_independent_source_checks(tmp_path, output):
         fields = {"商品名称": "双口电源", "品类": "电源", "功率": "65W", "价格": "99元"}
         assert not preview(c, row, fields).json()["approvable"]
         assert decision(c, row, fields=fields).status_code == 422
+
+
+def test_evidence_download_groups_the_entire_revision_chain(client):
+    job = submit(client, [examples[1], examples[0]], token="private-token")
+    url = f"/api/jobs/{job}/evidence"
+    assert client.get("/api/jobs/missing/evidence").status_code == 404
+    assert client.get(url).status_code == 409
+    a, b = wait(client, job)
+    kept = quotes(b)
+    kept.pop("包装")
+    assert decision(client, b, fields=kept).is_success
+    for reason, price in [("缺少现价", "199"), ("再次确认", "２１９")]:
+        assert decision(client, a, "reject", note=reason).is_success
+        assert client.get(url).status_code == 409
+        a = wait(client, a["job"])[0]
+        updated = "🏷；" + examples[1]["text"] + f"；现价：{price}元"
+        a = wait(client, correction(client, a, updated).json()["id"])[0]
+    assert client.get(url).status_code == 409
+    assert decision(client, a, fields=quotes(a)).is_success
+    before = wait(client, job)
+    result = client.get(url).raise_for_status()
+    assert "attachment" in result.headers["Content-Disposition"]
+    assert "no-store" in result.headers["cache-control"]
+    assert "private-token" not in result.text
+    data = result.json()
+    assert data["job"] == job and data["version"] == 1
+    first, second = data["items"]
+    assert [first["original"], second["original"]] == [r["id"] for r in before]
+    assert [i["reason"] for i in first["revisions"]] == ["缺少现价", "再次确认"]
+    assert first["id"] == a["id"] and first["values"]["价格"] == "219.00"
+    assert first["source"].endswith("219元") and first["source"].startswith("🏷")
+    assert second["revisions"] == []
+    assert second["changes"] == [{"field": "包装", "before": "牛皮纸盒", "after": None}]
+    for row in data["items"]:
+        assert set(row["evidence"]) == set(row["values"])
+        for span in row["evidence"].values():
+            assert row["source"][span["start"] : span["end"]] == span["quote"]
+        assert not {"raw", "detail", "token", "report"} & set(row)
+    assert client.get(url).json() == data
+    from scripts.check_evidence import verify
+
+    products = client.get(f"/api/jobs/{job}/export?scope=resolved").json()
+    assert "2 件商品，2 次补交" in verify(products, data)
+    with pytest.raises(ValueError, match="整批导出"):
+        verify([{k: v for k, v in row.items() if k != "原条目"} for row in products], data)
+    assert wait(client, job) == before
+    assert client.get(f"/api/jobs/{a['job']}/evidence").json()["items"][0]["revisions"] == []
+
+
+@pytest.mark.parametrize("mismatch", ["offset", "price", "missing", "incomplete"])
+def test_evidence_download_refuses_misaligned_catalog_record(tmp_path, mismatch):
+    store = Store(tmp_path / "broken.db")
+    store.start()
+    job = store.submit([Item(**examples[0])], "broken")
+    store.process(rules, "rules")
+    (row,) = store.get(job)["items"]
+    store.decide(row["id"], row["version"], "approve", quotes(row), "")
+    with store.connect(True) as db:
+        record = json.loads(db.execute("SELECT record FROM catalog").fetchone()[0])
+        if mismatch == "offset":
+            record["evidence"]["价格"]["start"] += 1
+        elif mismatch == "price":
+            record["values"]["价格"] = "119.00"
+        elif mismatch == "missing":
+            record["evidence"].pop("价格")
+            record["values"].pop("价格")
+        else:
+            record["evidence"]["价格"].pop("start")
+        db.execute("UPDATE catalog SET record=?", (json.dumps(record),))
+    with pytest.raises(Conflict, match="证据"):
+        store.evidence_bundle(job)
+
+
+@pytest.mark.parametrize(
+    "change", ["value", "source", "order", "offset", "count", "both", "lineage", "version"]
+)
+def test_offline_evidence_check_detects_mismatch(client, change):
+    from scripts.check_evidence import verify
+
+    job = submit(client, [examples[0], examples[0]])
+    for row in wait(client, job):
+        assert decision(client, row, fields=quotes(row)).is_success
+    products = client.get(f"/api/jobs/{job}/export?scope=resolved").json()
+    bundle = client.get(f"/api/jobs/{job}/evidence").json()
+    assert "2 件商品" in verify(products, bundle)
+    first = bundle["items"][0]
+    if change == "value":
+        products[0]["价格"] = "140.00"
+    elif change == "source":
+        first["source"] = first["source"].replace("129元", "139元")
+    elif change == "order":
+        bundle["items"].reverse()
+        products.reverse()
+    elif change == "offset":
+        first["evidence"]["价格"]["start"] += 1
+    elif change == "count":
+        products.pop()
+    elif change == "both":
+        first["values"]["价格"] = products[0]["价格"] = "119.00"
+    elif change == "lineage":
+        first["job"] = "a" * 32
+    else:
+        bundle["version"] = True
+    with pytest.raises(ValueError):
+        verify(products, bundle)
+
+
+def test_check_direct_download_without_the_database(client, tmp_path):
+    import subprocess
+    import sys
+
+    job = submit(client, [examples[0]])
+    (row,) = wait(client, job)
+    assert decision(client, row, fields=quotes(row)).is_success
+    paths = []
+    for name in ("export", "evidence"):
+        path = tmp_path / (name + ".json")
+        path.write_bytes(client.get(f"/api/jobs/{job}/{name}").raise_for_status().content)
+        paths.append(path)
+    args = [sys.executable, "-m", "scripts.check_evidence", *paths]
+    check = subprocess.run(args, capture_output=True, text=True)
+    assert check.returncode == 0 and "1 件商品" in check.stdout
+    paths[0].write_text('[{"价格":"1元","价格":"2元"}]')
+    check = subprocess.run(args, capture_output=True, text=True)
+    assert check.returncode == 1 and "核对失败" in check.stderr

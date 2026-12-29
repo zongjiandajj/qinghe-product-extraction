@@ -5,10 +5,11 @@ import json
 import sqlite3
 import time
 from contextlib import contextmanager
+from itertools import groupby
 from pathlib import Path
 from uuid import uuid4
 
-from app.domain import Item, clean, review_candidates, review_fields
+from app.domain import REQUIRED, Item, clean, normalize, review_candidates, review_fields
 from app.inference import Hybrid
 
 DDL = """
@@ -30,6 +31,15 @@ CREATE TABLE IF NOT EXISTS catalog(
 CREATE TABLE IF NOT EXISTS events(
  id INTEGER PRIMARY KEY,item INTEGER REFERENCES items(id), kind TEXT NOT NULL, detail TEXT NOT NULL, at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS by_item_event ON events(item,kind,id);
+"""
+
+
+CHAIN = """WITH RECURSIVE chain(original, item, depth) AS (
+    SELECT id,id,0 FROM items WHERE job=?
+    UNION ALL
+    SELECT c.original,r.replacement,c.depth+1
+    FROM chain c JOIN corrections r ON r.original=c.item
+)
 """
 
 
@@ -86,6 +96,25 @@ def review_report(row, fields):
         changes=changes,
         approvable=not (report["issues"] or report["required_missing"]),
     )
+
+
+def checked_record(raw, category, source):
+    """Check offsets against the same normalized source sent with the file."""
+    try:
+        record = json.loads(raw)
+        values, evidence = record["values"], record["evidence"]
+        if set(REQUIRED[category]) <= values.keys() == evidence.keys() and all(
+            type(span["start"]) is int
+            and type(span["end"]) is int
+            and 0 <= span["start"] < span["end"] <= len(source)
+            and source[span["start"] : span["end"]] == span["quote"]
+            and normalize(field, span["quote"]) == values[field]
+            for field, span in evidence.items()
+        ):
+            return values, evidence
+    except (KeyError, AttributeError, ValueError, TypeError):
+        pass
+    raise Conflict("入库字段与原文证据不一致，请核实")
 
 
 class Store:
@@ -320,12 +349,8 @@ class Store:
             require(db.execute("SELECT id FROM jobs WHERE id=?", (job,)).fetchone())
             # Each edge is unique and strictly increases the item ID (DDL).
             leaves = db.execute(
-                """WITH RECURSIVE chain(original, item, depth) AS (
-                       SELECT id,id,0 FROM items WHERE job=?
-                       UNION ALL
-                       SELECT c.original,r.replacement,c.depth+1
-                       FROM chain c JOIN corrections r ON r.original=c.item
-                   )
+                CHAIN
+                + """
                    SELECT c.original,c.depth,i.id,i.job,i.category,i.status,k.record
                    FROM chain c JOIN items i ON i.id=c.item
                    LEFT JOIN catalog k ON k.item=c.item
@@ -354,6 +379,57 @@ class Store:
                 raise Conflict("请先完成所有商品的复核和补交入库")
             return products
         return dict(total=len(rows), approved=len(products), complete=complete, rows=rows)
+
+    def evidence_bundle(self, job):
+        """Keep every version in input order, without exporting raw model logs."""
+        with self.connect() as db:
+            require(db.execute("SELECT id FROM jobs WHERE id=?", (job,)).fetchone())
+            rows = db.execute(
+                CHAIN
+                + """
+                SELECT c.original,c.depth,i.id,i.job,i.category,i.text,i.status,
+                       k.record,k.approved,e.detail
+                FROM chain c JOIN items i ON i.id=c.item
+                LEFT JOIN catalog k ON k.item=i.id
+                LEFT JOIN events e ON e.id=(
+                  SELECT id FROM events WHERE item=i.id AND kind IN ('reject','approve')
+                  ORDER BY id DESC LIMIT 1)
+                ORDER BY c.original,c.depth""",
+                (job,),
+            ).fetchall()
+        items = []
+        for original, versions in groupby(rows, key=lambda r: r["original"]):
+            *previous, final = versions
+            if final["status"] != "approved" or not final["record"]:
+                raise Conflict("请先完成所有商品的复核和补交入库")
+            revisions = []
+            for row in previous:
+                reason = json.loads(row["detail"] or "{}").get("note")
+                if row["status"] != "rejected" or not reason:
+                    raise Conflict("退回记录不完整，无法导出证据")
+                revisions.append(
+                    dict(id=row["id"], job=row["job"], source=clean(row["text"]), reason=reason)
+                )
+            source = clean(final["text"])
+            values, evidence = checked_record(final["record"], final["category"], source)
+            changes = json.loads(final["detail"] or "{}").get("changes")
+            items.append(
+                dict(
+                    original=original,
+                    id=final["id"],
+                    job=final["job"],
+                    category=final["category"],
+                    approved=final["approved"],
+                    source=source,
+                    evidence=evidence,
+                    values=values,
+                    revisions=revisions,
+                    changes=changes,
+                )
+            )
+        if not items:
+            raise Conflict("没有可导出的入库证据")
+        return dict(version=1, job=job, items=items)
 
     def history(self, item):
         with self.connect() as db:
