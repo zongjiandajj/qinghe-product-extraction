@@ -1,10 +1,11 @@
 """Compare a resolved JSON export to its evidence without connecting to SQLite."""
 
 import argparse
+import math
 import re
 from pathlib import Path
 
-from app.domain import Item, clean, parse, review_fields
+from app.domain import Item, clean, parse, review_fields, schema
 from app.store import dump
 
 
@@ -13,6 +14,31 @@ def verify(products, bundle):
         return _verify(products, bundle)
     except (KeyError, AttributeError, TypeError, IndexError, RecursionError) as exc:
         raise ValueError("文件结构不完整") from exc
+
+
+def check_edits(row, prefix):
+    approved = row["approved"]
+    if type(approved) not in (int, float) or not 0 < approved < math.inf:
+        raise ValueError(prefix + "的批准时间无效")
+    changes = row["changes"]
+    if changes is None:  # Earlier approval events did not include a diff.
+        return
+    if not isinstance(changes, list):
+        raise ValueError(prefix + "的复核变更格式无效")
+    allowed = schema(row["category"])["properties"]
+    seen = set()
+    for entry in changes:
+        field, before, after = entry["field"], entry["before"], entry["after"]
+        final = row["evidence"].get(field, {}).get("quote")
+        if (
+            field not in allowed
+            or field in seen
+            or before == after
+            or (before is not None and (not before or before not in row["source"]))
+            or (clean(after) if after is not None else None) != final
+        ):
+            raise ValueError(prefix + "的复核变更与原文或入库字段不符")
+        seen.add(field)
 
 
 def _verify(products, bundle):
@@ -30,6 +56,7 @@ def _verify(products, bundle):
         raise ValueError("含补交的批次请使用整批导出文件")
     checked = revisions = previous = 0
     seen = set()
+    successor_jobs = {bundle["job"]}
     for n, (product, row) in enumerate(zip(products, items, strict=True), 1):
         prefix = f"第 {n} 件"
         if not isinstance(row["revisions"], list) or row["source"] != clean(row["source"]):
@@ -49,9 +76,16 @@ def _verify(products, bundle):
             raise ValueError(prefix + "的批次、顺序或补交关系不符")
         previous = ids[0]
         seen.update(ids)
-        for old in row["revisions"]:
-            if not old["reason"].strip() or not old["source"].strip():
-                raise ValueError(prefix + "的退回记录不完整")
+        for old, new in zip(chain[:-1], chain[1:], strict=True):
+            if (
+                not old["reason"].strip()
+                or not old["source"]
+                or old["source"] != clean(old["source"])
+                or old["source"] == new["source"]
+                or new["job"] in successor_jobs
+            ):
+                raise ValueError(prefix + "的退回或补交记录不符")
+            successor_jobs.add(new["job"])
         expected = {"原条目": ids[0], "id": row["id"], "类目": row["category"], **row["values"]}
         if direct:
             expected.pop("原条目")
@@ -70,6 +104,7 @@ def _verify(products, bundle):
             or result["values"] != row["values"]
         ):
             raise ValueError(prefix + "的证据与当前规则复算结果不一致")
+        check_edits(row, prefix)
         checked += len(fields)
         revisions += len(chain) - 1
     return f"通过 · {len(items)} 件商品，{revisions} 次补交，{checked} 处字段证据"

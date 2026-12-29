@@ -844,3 +844,96 @@ def test_uncertain_note_blocks_preview_approval_and_export(client):
     assert decision(client, row, fields=fields).status_code == 422
     assert client.get(f"/api/jobs/{job}/export").status_code == 409
     assert decision(client, row, "reject", note="核实原价是否仍有效").is_success
+
+
+@pytest.mark.parametrize("fault", ["before", "after", "duplicate", "time", "none", "key", "old"])
+def test_evidence_review_metadata_is_checked(client, fault):
+    from scripts.check_evidence import verify
+
+    job = submit(client, [examples[0]])
+    (row,) = wait(client, job)
+    fields = quotes(row)
+    fields.pop("包装")
+    fields["价格"] = " １２９元 "
+    assert decision(client, row, fields=fields).is_success
+    products = client.get(f"/api/jobs/{job}/export").json()
+    bundle = client.get(f"/api/jobs/{job}/evidence").raise_for_status().json()
+    assert "1 件商品" in verify(products, bundle)
+    item = bundle["items"][0]
+    changes = item["changes"]
+    if fault == "old":
+        item["changes"] = None
+        assert "1 件商品" in verify(products, bundle)
+        return
+    if fault == "time":
+        item["approved"] = True
+    elif fault == "none":
+        del item["changes"]
+    elif fault == "before":
+        changes[0]["before"] = "不存在的金额"
+    elif fault == "after":
+        changes[0]["after"] = "999元"
+    elif fault == "key":
+        changes[1]["field"] = "未定义"
+    else:
+        changes.append(changes[0])
+    with pytest.raises(ValueError):
+        verify(products, bundle)
+
+
+@pytest.mark.parametrize("fault", ["job", "source", "reason", "normalize"])
+def test_offline_check_rejects_impossible_resubmission(client, fault):
+    from scripts.check_evidence import verify
+
+    job = submit(client, [examples[0]])
+    (row,) = wait(client, job)
+    assert decision(client, row, "reject", note="请确认售价").is_success
+    (rejected,) = wait(client, job)
+    text = examples[0]["text"].replace("129元", "199元")
+    (child,) = wait(client, correction(client, rejected, text).json()["id"])
+    assert decision(client, child, fields=quotes(child)).is_success
+    products = client.get(f"/api/jobs/{job}/export?scope=resolved").json()
+    bundle = client.get(f"/api/jobs/{job}/evidence").raise_for_status().json()
+    assert "1 次补交" in verify(products, bundle)
+    item = bundle["items"][0]
+    old = item["revisions"][0]
+    if fault == "job":
+        item["job"] = job
+    elif fault == "source":
+        old["source"] = item["source"]
+    elif fault == "reason":
+        old["reason"] = "  "
+    else:
+        old["source"] += "  "
+    with pytest.raises(ValueError):
+        verify(products, bundle)
+
+
+@pytest.mark.parametrize("fault", ["edited", "fields", "event", "candidate", "missing"])
+def test_server_cross_checks_approval_against_saved_candidate_and_catalog(tmp_path, fault):
+    store = Store(tmp_path / "checked.db")
+    store.start()
+    job = store.submit([Item(**examples[0])], "consistent")
+    store.process(rules, "rules")
+    (row,) = store.get(job)["items"]
+    fields = quotes(row)
+    fields.pop("包装")
+    store.decide(row["id"], row["version"], "approve", fields, "")
+    assert store.evidence_bundle(job)["items"][0]["changes"]
+    with store.connect(True) as db:
+        detail = json.loads(
+            db.execute("SELECT detail FROM events WHERE kind='approve'").fetchone()[0]
+        )
+        if fault == "edited":
+            detail["changes"] = []
+        elif fault == "fields":
+            detail["fields"]["价格"] = "100元"
+        elif fault == "event":
+            db.execute("UPDATE events SET kind='reject' WHERE kind='approve'")
+        elif fault == "candidate":
+            db.execute("UPDATE items SET report=NULL")
+        else:
+            db.execute("DELETE FROM events WHERE kind='approve'")
+        db.execute("UPDATE events SET detail=? WHERE kind='approve'", (json.dumps(detail),))
+    with pytest.raises(Conflict, match="复核"):
+        store.evidence_bundle(job)

@@ -9,7 +9,7 @@ from itertools import groupby
 from pathlib import Path
 from uuid import uuid4
 
-from app.domain import REQUIRED, Item, clean, normalize, review_candidates, review_fields
+from app.domain import REQUIRED, Item, clean, normalize, parse, review_candidates, review_fields
 from app.inference import Hybrid
 
 DDL = """
@@ -84,18 +84,39 @@ def review_report(row, fields):
         raise Conflict("当前状态不能复核")
     item = Item(category=row["category"], text=row["text"])
     report = review_fields(item, dump(fields))
-    previous = json.loads(row["report"] or "null") or {}
+    return dict(
+        report=report,
+        changes=review_changes(row["report"], fields),
+        approvable=not (report["issues"] or report["required_missing"]),
+    )
+
+
+def review_changes(saved, fields):
+    previous = parse(saved or "null") or {}
     original = {k: span["quote"] for k, span in previous.get("evidence", {}).items()}
-    changes = [
+    return [
         dict(field=k, before=original.get(k), after=fields.get(k))
         for k in sorted(original.keys() | fields.keys())
         if original.get(k) != fields.get(k)
     ]
-    return dict(
-        report=report,
-        changes=changes,
-        approvable=not (report["issues"] or report["required_missing"]),
-    )
+
+
+def checked_approval(row, evidence):
+    """Reconstruct edits from the candidate saved before the approval."""
+    try:
+        detail = parse(row["detail"])
+        fields = detail["fields"]
+        changes = detail.get("changes")
+        if (
+            row["decision"] == "approve"
+            and {k: clean(v) for k, v in fields.items()}
+            == {k: v["quote"] for k, v in evidence.items()}
+            and (changes is None or changes == review_changes(row["report"], fields))
+        ):
+            return changes
+    except (ValueError, TypeError, AttributeError, KeyError):
+        pass
+    raise Conflict("复核记录与候选或入库证据不符，请核实")
 
 
 def checked_record(raw, category, source):
@@ -388,7 +409,7 @@ class Store:
                 CHAIN
                 + """
                 SELECT c.original,c.depth,i.id,i.job,i.category,i.text,i.status,
-                       k.record,k.approved,e.detail
+                       k.record,k.approved,i.report,e.kind AS decision,e.detail
                 FROM chain c JOIN items i ON i.id=c.item
                 LEFT JOIN catalog k ON k.item=i.id
                 LEFT JOIN events e ON e.id=(
@@ -405,14 +426,14 @@ class Store:
             revisions = []
             for row in previous:
                 reason = json.loads(row["detail"] or "{}").get("note")
-                if row["status"] != "rejected" or not reason:
+                if row["status"] != "rejected" or row["decision"] != "reject" or not reason:
                     raise Conflict("退回记录不完整，无法导出证据")
                 revisions.append(
                     dict(id=row["id"], job=row["job"], source=clean(row["text"]), reason=reason)
                 )
             source = clean(final["text"])
             values, evidence = checked_record(final["record"], final["category"], source)
-            changes = json.loads(final["detail"] or "{}").get("changes")
+            changes = checked_approval(final, evidence)
             items.append(
                 dict(
                     original=original,
