@@ -112,7 +112,10 @@
       <div id="batch" hidden>
         <input id="file" type="file" accept=".json,.jsonl" />
         <p>JSON 数组或 JSONL，每条含 category、text，最多 50 条。</p>
-        <button type="button" class="text" id="samples">加载 3 条示例</button>
+        <div class="row spread">
+          <button type="button" class="text" id="samples">加载 3 条示例</button>
+          <button type="button" id="check-import">检查格式</button>
+        </div>
       </div>
       <textarea
         id="input"
@@ -121,6 +124,7 @@
         required
       ></textarea>
       <p id="help"></p>
+      <section id="import-result" aria-live="polite" hidden></section>
       <button class="primary" id="submit">开始抽取 →</button>
     </form>
   </dialog>

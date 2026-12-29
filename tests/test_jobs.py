@@ -574,3 +574,19 @@ def test_correction_upgrade_capacity_and_atomic_lineage(tmp_path, monkeypatch):
     db.start()
     assert db.correct(old["id"], old["version"], text) == replacement
     assert db.get(replacement)["items"][0]["previous"]["reason"] == "核对售价"
+
+
+def test_conflicting_decision_does_not_change_a_real_review(client):
+    job = submit(client, examples[:1])
+    (row,) = wait(client, job)
+    endpoint = f"/api/items/{row['id']}"
+    before = client.get(endpoint + "/events").json()
+    valid = json.dumps({"version": row["version"], "action": "approve", "fields": quotes(row)})
+    ambiguous = '{"action":"reject",' + valid[1:]
+    response = client.post(
+        endpoint + "/decision", content=ambiguous, headers={"Content-Type": "application/json"}
+    )
+    assert response.status_code == 422 and "重复" in response.json()["detail"]
+    assert client.get(endpoint + "/events").json() == before
+    assert wait(client, job) == [row]
+    assert decision(client, row, fields=quotes(row)).status_code == 200

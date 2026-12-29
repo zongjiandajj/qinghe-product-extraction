@@ -11,7 +11,7 @@ from typing import Literal
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -20,6 +20,7 @@ from app.diagnostics import replay
 from app.distractions import report as distraction_report
 from app.domain import COMMON, EXTRA, REQUIRED, Item, schema
 from app.forms import report as forms_report
+from app.imports import LIMIT, ImportSource, inspect_source, require_unique_keys
 from app.inference import REPO, engine
 from app.prices import report as price_report
 from app.review_summary import review_summary
@@ -33,7 +34,7 @@ load_dotenv(ROOT / ".env")
 
 class Batch(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    items: list[Item] = Field(min_length=1, max_length=50)
+    items: list[Item] = Field(min_length=1, max_length=LIMIT)
 
 
 class Preview(BaseModel):
@@ -98,7 +99,12 @@ def create_app(path=None, predict=None, kind=None):
                 wake.set()
                 thread.join()
 
-    api = FastAPI(title="青禾 · 商品上架信息抽取", version="1.0", lifespan=lifespan)
+    api = FastAPI(
+        title="青禾 · 商品上架信息抽取",
+        version="1.0",
+        lifespan=lifespan,
+        dependencies=[Depends(require_unique_keys)],
+    )
     api.mount("/static", StaticFiles(directory=ROOT / "app/static"), name="static")
 
     @api.exception_handler(Missing)
@@ -165,6 +171,10 @@ def create_app(path=None, predict=None, kind=None):
             required=REQUIRED,
             examples=json.loads((ROOT / "examples/products.json").read_text()),
         )
+
+    @api.post("/api/import-check")
+    def import_check(body: ImportSource):
+        return inspect_source(body.source)
 
     @api.post("/api/jobs", status_code=202)
     def submit(

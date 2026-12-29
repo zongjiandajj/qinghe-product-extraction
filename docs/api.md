@@ -8,6 +8,7 @@
 |---|---|
 | GET /health | 服务线程状态、引擎 |
 | GET /api/config | 类目 JSON Schema、必填字段、演示样本 |
+| POST /api/import-check | [批量导入预检](#批量导入预检)，保留原始行号和重复字段信息 |
 | POST /api/jobs | 1–50 条，每条 1–2400 字。可选 Idempotency-Key 最多 128 字符。202 返回 id |
 | GET /api/jobs | 最近 100 批及 pending、review、failed、approved、rejected |
 | GET /api/jobs/{job} | total、finished 和逐项结果。finished 包含失败及待复核 |
@@ -15,6 +16,7 @@
 | POST /api/items/{item}/decision | version 与 action 必传，approve 提交 fields，reject 指定 note，retry 仅用于 failed |
 | GET /api/jobs/{job}/export?format=csv | 仅批准项，format 可改为 json，默认 json |
 | GET /api/wording?checkpoint=best | [措辞实验](wording.md)的五组归档与一组现行标签规则回放。rules 为历史标签规则，current 为同一输入的实时规则抽取。checkpoint 可取 best、96、192。默认按各自验证损失选优，steps 列出两组实际步数。tables 为各分组汇总，movements 统计升降，samples 含逐条金标、响应和错漏。只读取仓库归档 |
+| GET /api/target-order | [四组字段顺序实验](target-order.md)逐条原始输出、错误和整体指标 |
 | GET /api/benchmarks?split=challenge | 压力集归档，默认 test，未触发在线推理 |
 
 ## 可直接运行的一次请求
@@ -153,3 +155,15 @@ Content-Type: application/json
 - 使用当前条目的 `version`。成功返回 202 和新批次的 `id`。新旧条目分别有 `previous` 和 `following`，从两边都能定位对方。只有新条目批准后，才能在它所在的批次导出。原有批次的复核统计和退回结论不变。
 - 一个退回条目只关联一份直接补交。请求中断后按相同版本和完全相同的原文重发，会返回原来创建的批次。不同补交内容竞争、版本过期、尚未退回或队列已满时返回 409。新资料再次退回时，请从新条目继续补交。
 - 规范化后内容未改变或资料不合法返回 422。接口只接收版本和原文。单机 SQLite 事务同时写入新任务、关联和两边的事件。旧库启动时新增关联表与事件索引，不重算旧报告。普通「编辑资料并新建任务」仍可用于独立录入。
+
+## 批量导入预检
+
+「新建任务 → 批量导入 → 检查格式」会把原始资料交给本机服务。上传文件须为 UTF-8，最多 600,000 字节。JSONL 跳过空行，仍按文件的实际行号标错，点行号能选中原文。JSON 数组按商品序号标错，数组语法错误会给出行列。两者均从 1 开始计数。
+
+![保留第 2 行空行，提示第 3 行重复字段和第 4 行类目错误](screens/import-check.png)
+
+`POST /api/import-check` 接收 `{"source":"原始 JSON 数组或 JSONL 字符串"}`，最多 600,000 字符。不要先把原文解析为字典，解析器可能已经覆盖重复字段。
+
+- 预检不写任务、不跑推理。格式检查通过时返回 `format`、`total`、各类目数量 `counts` 和可提交的 `items`。相同的商品记录按原顺序保留。
+- 只要有一条异常，`items` 就为空。查看 `issues` 中的 `at` 和 `reason`。整体格式或数量有误时 `at` 为 null。预检响应为 HTTP 200，调用方须确认 `issues` 为空才能提交。
+- 点击「开始抽取」会重新检查当前原文。复核、补交和提交批次等 POST 接口也会检查请求里是否存在同名键。重复键直接返回 422，不修改记录。格式通过只说明可以创建抽取任务，价格冲突和字段证据仍由复核流程检查。

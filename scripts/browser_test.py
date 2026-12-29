@@ -28,7 +28,47 @@ def exercise(port, shots):
 
         click("＋ 新建任务")
         click("批量导入")
+        before = page.request.get(f"http://127.0.0.1:{port}/api/jobs").json()
+        duplicated = '{"category":"服饰","text":"衬衫","text":"风衣"}'
+        lines = [
+            '{"category":"杯壶","text":"保温杯"}',
+            "",
+            duplicated,
+            '{"category":"文具","text":"笔"}',
+        ]
+        page.set_input_files(
+            "#file",
+            {
+                "name": "商品清单.jsonl",
+                "mimeType": "application/json",
+                "buffer": "\n".join(lines).encode(),
+            },
+        )
+        expect(page.locator("#input")).to_have_value("\n".join(lines))
+        click("开始抽取 →")
+        result = page.locator("#import-result")
+        expect(result).to_contain_text("存在重复字段")
+        expect(result.locator("button")).to_have_text(["第 3 行", "第 4 行"])
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 990})
+            assert page.locator("#create").evaluate("d=>d.scrollWidth<=d.clientWidth")
+        if shots:
+            shots.mkdir(parents=True, exist_ok=True)
+            page.locator("#create").screenshot(path=shots / "import-check.png")
+        click("第 3 行")
+        assert (
+            page.locator("#input").evaluate("e=>e.value.slice(e.selectionStart,e.selectionEnd)")
+            == duplicated
+        )
+        page.fill("#input", "[" + duplicated + "]")
+        expect(result).to_be_hidden()
+        click("检查格式")
+        expect(result).to_contain_text("第 1 条")
         click("加载 3 条示例")
+        expect(result).to_be_hidden()
+        click("检查格式")
+        expect(result).to_contain_text("3 条通过格式检查")
+        assert page.request.get(f"http://127.0.0.1:{port}/api/jobs").json() == before
         with page.expect_response(
             lambda r: r.url.endswith("/api/jobs") and r.status == 202
         ) as submitted:

@@ -104,6 +104,7 @@ function icon(cat) {
   );
 }
 function mode(m) {
+  clearImport();
   batch = m;
   $("batch").hidden = !m;
   $("one").hidden = m;
@@ -133,38 +134,92 @@ $("sample").onclick = () => {
   ).text;
 };
 $("samples").onclick = () => {
+  clearImport();
+  $("file").value = "";
   $("input").value = JSON.stringify(cfg.examples, null, 2);
 };
+let importRevision = 0;
+function clearImport() {
+  importRevision++;
+  $("import-result").hidden = true;
+  $("import-result").replaceChildren();
+}
+$("input").addEventListener("input", clearImport);
+$("create").addEventListener("close", clearImport);
 $("file").onchange = guard(async (e) => {
   const f = e.target.files[0];
   if (!f) return;
-  if (f.size > 600000) throw Error("文件过大");
-  $("input").value = await f.text();
+  clearImport();
+  const revision = importRevision;
+  $("input").value = "";
+  if (f.size > 600000) throw Error("文件超过 600 KB，请分批导入");
+  const bytes = await f.arrayBuffer();
+  if (revision !== importRevision) return;
+  try {
+    $("input").value = new TextDecoder("utf-8", {fatal:true}).decode(bytes);
+  } catch {
+    throw Error("请将资料保存为 UTF-8 文件后重试");
+  }
 });
+function selectImportLine(line) {
+  const input = $("input");
+  const rows = input.value.split("\n");
+  const start = rows.slice(0, line - 1).reduce((n, row) => n + row.length + 1, 0);
+  input.focus();
+  input.setSelectionRange(start, start + rows[line-1].length);
+}
+async function checkImport() {
+  const source = $("input").value, revision = importRevision;
+  const data = await api("import-check", {source});
+  if (!batch || !$("create").open || revision !== importRevision || source !== $("input").value)
+    return null;
+  const box = $("import-result");
+  const lines = data.format === "JSONL";
+  box.hidden = false;
+  box.classList.toggle("invalid", !!data.issues.length);
+  box.replaceChildren();
+  const title = document.createElement("strong");
+  box.append(title);
+  if (!data.issues.length) {
+    const distribution = Object.entries(data.counts).map(([k,v]) => k + " " + v).join(" · ");
+    title.textContent = data.format + " · " + data.total + " 条通过格式检查";
+    box.append(distribution);
+    return data.items;
+  }
+  title.textContent = data.format + " · " + data.issues.length + " 处问题，整批未提交";
+  for (const {at,reason} of data.issues) {
+    const row = document.createElement("div");
+    if (at) {
+      const pos = document.createElement(lines ? "button" : "b");
+      pos.textContent = "第 " + at + (lines ? " 行" : " 条");
+      if (lines) {
+        pos.type = "button";
+        pos.className = "text";
+        pos.onclick = () => selectImportLine(at);
+      }
+      row.append(pos);
+    }
+    row.append(reason);
+    box.append(row);
+  }
+  return null;
+}
+$("check-import").onclick = guard(checkImport);
 document
   .querySelectorAll("[data-close]")
   .forEach((el) => (el.onclick = () => el.closest("dialog").close()));
 $("import").onsubmit = guard(async (e) => {
   e.preventDefault();
-  const text = $("input").value.trim();
-  let items;
-  try {
-    items = batch
-      ? text.startsWith("[")
-        ? JSON.parse(text)
-        : text
-            .split(/\n/)
-            .filter((s) => s.trim())
-            .map((s) => JSON.parse(s))
-      : [{ category: $("category").value, text }];
-  } catch {
-    throw Error("请检查 JSON 格式");
-  }
-  const digest = JSON.stringify(items);
-  if (!token || token.digest !== digest)
-    token = { digest, id: crypto.randomUUID() };
+  if ($("submit").disabled) return;
   $("submit").disabled = true;
   try {
+    const items = batch
+      ? await checkImport()
+      : [{ category: $("category").value, text: $("input").value.trim() }];
+    if (!items) return;
+    const digest = JSON.stringify(items);
+    if (!token || token.digest !== digest)
+      token = { digest, id: crypto.randomUUID() };
     const data = await api("jobs", { items }, token.id);
     token = null;
     $("create").close();

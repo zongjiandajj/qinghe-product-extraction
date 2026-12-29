@@ -16,6 +16,8 @@ Python 3.11 · FastAPI · Pydantic · SQLite WAL · 原生 JavaScript · Qwen2.5
 
 在[新增干扰金额实验](docs/distractions.md)中，12 组虚构商品只多写一笔无关金额。混合方案原始字段 F1 为 82.61%，但两次售价都答对的只有 4 组，复核候选阶段为 9 组。该实验与 30 条措辞样本单独计分。
 
+[批量导入预检](docs/api.md#批量导入预检)会标出重复字段、类目和格式问题。点击 JSONL 行号选中原文，修改后再整批提交。[查看示例](docs/screens/import-check.png)
+
 退回后可[补交供应商确认的完整资料](docs/api.md#退回后补交)，保留原批次的处理记录，再复核新批次。[查看改价前后对照](docs/screens/correction.png)
 
 点开[核对金额](docs/prices.md#逐笔核对金额)，逐项查看原价、运费、外币和实际报价。点金额可回到原文，草稿内容保持不变。

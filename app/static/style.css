@@ -800,3 +800,25 @@ th {
 #order-example article { min-width:0; padding:16px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
 #order-example ul { padding-left:18px; }
 #order-example pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+#import-result {
+  margin: 10px 0 16px;
+  padding: 12px;
+  border-radius: 9px;
+  background: #e9f5ed;
+  color: #18533d;
+  font-size: 14px;
+  line-height: 1.7;
+  max-height: 180px;
+  overflow: auto;
+}
+#import-result.invalid { background: #fff5e5; color: #7f420f; }
+#import-result div { display: flex; align-items: baseline; margin-top: 6px; gap: 10px; }
+#import-result div > * { flex: none; }
+#import-result button.text { text-decoration: underline; padding: 0; }
+#batch input[type=file] { max-width: 100%; }
+@media (max-width: 460px) {
+  #create { padding: 16px; }
+  #create textarea { height: 164px; }
+  #batch .row { flex-wrap: wrap; }
+}
+#import-result strong { display: block; font-size: 15px; letter-spacing: 0; }
