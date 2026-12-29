@@ -790,3 +790,13 @@ th {
 #correct-reason { background:#fff3de; padding:12px; border-radius:8px; color:#7c4114; }
 #correct-error { color:#9c301c; }
 #correct-error:empty { display:none; }
+
+#order-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:10px; margin:20px 0 10px; }
+#order-groups button { display:grid; gap:6px; color:inherit; text-align:left; padding:14px; }
+#order-groups b { font-size:18px; font-variant-numeric:tabular-nums; }
+#order-groups span { font-size:13px; }
+#order-groups [aria-pressed=true] { background:#e4f4eb; border-color:var(--green); color:#145844; }
+#order-stats { margin-top:16px; }
+#order-example article { min-width:0; padding:16px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
+#order-example ul { padding-left:18px; }
+#order-example pre { white-space:pre-wrap; overflow-wrap:anywhere; }

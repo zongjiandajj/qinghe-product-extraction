@@ -24,6 +24,7 @@ from app.inference import REPO, engine
 from app.prices import report as price_report
 from app.review_summary import review_summary
 from app.store import Conflict, Missing, Store
+from app.target_order import report as target_order_report
 from app.wording import report as wording_report
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -124,6 +125,10 @@ def create_app(path=None, predict=None, kind=None):
             k: json.loads((ROOT / "docs/results" / f"{prefix}{k}.json").read_text())
             for k in ("rules", "base", "adapter")
         }
+
+    @api.get("/api/target-order")
+    def target_order():
+        return target_order_report(ROOT / "docs/results")
 
     @api.get("/api/distractions")
     def distractions():

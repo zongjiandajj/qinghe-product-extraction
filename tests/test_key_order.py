@@ -38,3 +38,62 @@ def test_longer_name_reserves_its_own_category_and_short_values():
     for split in ("test", "validation", "unseen", "forms", "challenge"):
         with pytest.raises(ValueError):
             by_mention(read(split)[0])
+
+
+def test_trial_archive_matches_frozen_inputs_and_metrics(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.target_order import SIZES, report
+    from scripts.evaluate import score
+
+    folder = Path("docs/results")
+    trial = folder / "wording/mention"
+    results = report(folder)
+    with TestClient(create_app(tmp_path / "test.db", kind="rules")) as client:
+        assert client.get("/api/target-order").raise_for_status().json() == results
+        assert client.get("/api/jobs").json() == []
+    assert results["step"] == 192 and results["trainable"] == 1081344
+    assert json.loads((trial / "run.json").read_text())["config"] == json.loads(
+        Path("configs/mention.json").read_text()
+    )
+    history = [json.loads(line) for line in (trial / "history.jsonl").read_text().splitlines()]
+    assert [r["step"] for r in history] == list(range(1, 193))
+    checkpoints = [r for r in history if "val_loss" in r]
+    assert len(checkpoints) == 6
+    assert (
+        int((trial / "best_step.txt").read_text())
+        == min(checkpoints, key=lambda r: r["val_loss"])["step"]
+    )
+    for split, n in SIZES.items():
+        group = results["groups"][split]
+        assert sum(group["movements"].values()) == n
+        batch = json.loads((trial / f"{split}.json").read_text())
+        assert score(batch["rows"]) == batch["metrics"]
+        assert [
+            {k: v for k, v in r.items() if k not in ("ms", "raw")} for r in batch["rows"]
+        ] == read(split)
+        for arm in ["before", "after"]:
+            total = group[arm]
+            assert total["gold"] == total["missing"] + total["wrong"] + total["correct"]
+            samples = group["samples"]
+            assert sum(r[arm]["exact"] for r in samples) == total["exact"]
+            assert sum(r[arm]["correct"] for r in samples) == total["correct"]
+
+
+def test_trial_pairs_by_id_and_rejects_drift():
+    from app.target_order import paired
+
+    source = Path("docs/results/wording")
+    left, right = [
+        json.loads((source / name / "test.json").read_text()) for name in ("varied", "mention")
+    ]
+    expected = paired("test", left, right)
+    right["rows"].reverse()
+    assert paired("test", left, right) == expected
+    right["rows"][0]["text"] += "改"
+    with pytest.raises(ValueError, match="输入或标注"):
+        paired("test", left, right)
+    right["rows"][0] = right["rows"][1]
+    with pytest.raises(ValueError, match="编号重复"):
+        paired("test", left, right)

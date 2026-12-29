@@ -10,3 +10,42 @@
 - 辅助观察 12 条模板留出、9 条手写压力和 36 条同品改写数据，各组独立计分。同品改写中每件商品有三个版本，不能当作 36 件独立商品。
 - 使用同一步数的第 192 步，即使中间验证损失更低也不换检查点。验证集保持原有键顺序，其损失只用于观察训练过程。两组的目标分词长度可能不同。
 - 所有测试资料早于本实验且已看过。只做一次单种子对照，不宣称独立盲测、因果效果或线上收益。保留无效输出及退步项，默认工作台引擎不变。
+
+## 实测结果
+
+[训练前提交的方案与配置](https://github.com/zongjiandajj/qinghe-product-extraction/commit/bccac63761bfd1a8d5f2a6b88135a896b53d9386) · [训练记录](results/wording/mention/history.jsonl) · [逐条评分代码](../app/target_order.py)
+
+**没有减少漏填。** 30 条措辞样本中，两组各预测 159 个字段，标注共 174 个。原文顺序组多答对 3 个字段，错值从 13 降到 8，但漏填从 27 增至 29，多填也从 12 增至 14。两组各有 2 条无法解析，整条命中数相同。所有结果都按原始输出计分，未用规则补全。
+
+| 样本 | 固定顺序 F1 | 原文顺序 F1 | 整条命中变化 | 单条提高 / 持平 / 下降 | 漏填变化 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [措辞 30 条](results/wording/mention/unseen.json) | 80.48% | 82.28% | 14 → 14 | 7 / 15 / 8 | 27 → 29 |
+| [模板留出 12 条](results/wording/mention/test.json) | 92.86% | 92.86% | 3 → 6 | 4 / 3 / 5 | 9 → 9 |
+| [手写压力 9 条](results/wording/mention/challenge.json) | 73.79% | 52.75% | 1 → 1 | 1 / 2 / 6 | 5 → 15 |
+| [同品改写 36 条](results/wording/mention/forms.json) | 86.19% | 83.29% | 24 → 22 | 3 / 25 / 8 | 18 → 29 |
+
+在「模型对比 → 字段顺序」选择数据集，按单条 F1 筛选，展开原始输出或下载全部对照。可离线查看，无需加载权重。
+
+![对比两种输出顺序的逐条抽取结果](screens/target-order.png)
+
+- U12 的“束脚”从错误的“尺型”回到了“版型”，六项全部正确。U19 只写了原价和运费，实验组却把原价 899 元当作售价。
+- C01 和 C02 都出现了两次“价格”键。按既定口径，含重复键的对象整条无效，不能只保留最后一次出现的金额。压力样本少，两个失败就会大幅影响分数。
+- 原文顺序组在固定顺序验证集上的最低损失出现在第 32 步，第 192 步升至 0.74217。按事前约定仍用第 192 步。主指标提高 1.80 个百分点，但多金额输入退步，未替换默认模型。
+
+## 复现
+
+按[训练说明](training.md#输入措辞对照实验)准备基座、环境和改写组。实验组在 Apple MPS 上训练，LoRA 可训练参数 1,081,344 个，本次训练日志记录耗时 126.81 秒。以下命令将新结果写到本地目录，不覆盖仓库中的原始记录。
+
+```bash
+export HF_HUB_OFFLINE=1
+python -m scripts.train --config configs/mention.json --base models/base \
+  --output runs/wording/mention --save-step 192
+for split in unseen test challenge forms; do
+  python -m scripts.evaluate --kind adapter --base models/base --device mps \
+    --adapter runs/wording/mention/step-192 --split "$split" \
+    --out "runs/wording/mention/$split.json"
+done
+python -m pytest -q tests/test_key_order.py
+```
+
+最后一行校验仓库归档。要逐条比较新推理结果，可将新文件与对应的归档 JSON 按样本编号对齐，忽略推理耗时。跨设备或依赖版本的训练结果可能有差异。

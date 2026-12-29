@@ -5,3 +5,9 @@
 !app/static/*
 !docs/results/*.json
 !docs/results/distractions/*.json
+!docs/results/wording/varied/best_step.txt
+!docs/results/wording/varied/run.json
+!docs/results/wording/varied/test.json
+!docs/results/wording/varied/challenge.json
+!docs/results/wording/varied/forms.json
+!docs/results/wording/mention/*.json

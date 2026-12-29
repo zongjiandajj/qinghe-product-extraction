@@ -1041,6 +1041,82 @@ function wordingComparison(data) {
   filter();
 }
 
+function targetOrderPanel(data) {
+  const titles = {unseen:"措辞实验", test:"模板留出", challenge:"手写压力", forms:"同品改写"};
+  const moves = {up:"提高", same:"持平", down:"下降"};
+  const score = m => 200*m.correct/(m.predicted+m.gold);
+  const pct = m => score(m).toFixed(2) + "%";
+  const card = ([key, g]) => {
+    const delta = (score(g.after)-score(g.before)).toFixed(2);
+    return `<button data-split="${key}" aria-pressed="${key === "unseen"}">
+      <small>${titles[key]} · ${g.size} 条</small>
+      <b>${pct(g.before)} → ${pct(g.after)}</b>
+      <span>${delta > 0 ? "+" : ""}${delta} 个百分点</span></button>`;
+  };
+  $("metrics").innerHTML = `<section class="card paired wording" id="order-trial">
+    <div class="row spread"><h2>顺着原文输出字段，漏填会变少吗？</h2>
+      <a href="/api/target-order" download="target-order.json">下载全部逐条对照 ↓</a></div>
+    <p>两组使用同一批 192 条虚构训练资料。只改变目标 JSON 的键顺序，从固定顺序改为字段值在原文中的出现顺序。两组均取第 ${data.step} 步，单次训练 LoRA 可训练参数 ${data.trainable.toLocaleString("en-US")} 个。</p>
+    <div id="order-groups">${Object.entries(data.groups).map(card).join("")}</div>
+    <small>选择数据集查看详情。原始字段 Micro-F1 按键和值计分，忽略 JSON 键顺序。各组单独计算，均为已有开发样本。</small>
+    <div id="order-stats"></div>
+    <div class="row">
+      <label for="order-move">单条 F1</label><select id="order-move"></select>
+      <label for="order-case">测试商品</label><select id="order-case"></select>
+    </div>
+    <div id="order-example" aria-live="polite"></div>
+    <p>无法解析的输出计为零个预测，保留所有漏填。整条命中需要所有字段和值一致。单条持平仍可能有不同的错误。</p>
+  </section>`;
+  let group;
+  const picker = $("order-case"), movement = $("order-move");
+  const sides = {before:"固定顺序",after:"原文顺序"};
+  const outcome = {missing:"漏填",extra:"多填",wrong:"错值"};
+  function draw() {
+    const row = group.samples.find(s => s.id === picker.value);
+    if (!row) {
+      $("order-example").textContent = "该组没有符合条件的商品。";
+      return;
+    }
+    const article = ([key,title]) => {
+      const s = row[key], score = pct({...s, gold:Object.keys(row.gold).length});
+      const errors = s.errors.map(e => `<li>${outcome[e.result]} · ${esc(e.field)}　${esc(e.expected ?? "∅")} → ${esc(e.actual === null ? "∅" : JSON.stringify(e.actual))}</li>`).join("");
+      return `<article><b>${title} · ${score}</b>
+          ${s.issues.length ? "<p>无法解析为有效对象</p>" : ""}
+          ${s.exact ? "<p>整条命中</p>" : "<ul>"+errors+"</ul>"}
+          <details><summary>原始输出</summary><pre>${esc(s.raw)}</pre></details></article>`;
+    };
+    $("order-example").innerHTML = `<div class="wording-source">
+      <b>${esc(row.id)} · ${esc(row.category)} · ${moves[row.movement]}</b>
+      <p>${esc(row.text)}</p><details><summary>查看标注</summary><pre>${esc(JSON.stringify(row.gold,null,2))}</pre></details>
+      </div><div class="wording-pair">${Object.entries(sides).map(article).join("")}</div>`;
+  }
+  function filter() {
+    const subset = group.samples.filter(s => movement.value==="all" || s.movement===movement.value);
+    picker.innerHTML = subset.map(s => `<option value="${esc(s.id)}">${esc(s.id)} · ${esc(s.gold["商品名称"])}</option>`).join("");
+    picker.disabled = !subset.length;
+    draw();
+  }
+  function choose(key) {
+    group = data.groups[key];
+    for (const b of $("order-groups").children) b.setAttribute("aria-pressed",String(b.dataset.split === key));
+    const columns = {exact:"整条命中",missing:"漏填",extra:"多填",wrong:"错值",invalid:"无法解析"};
+    $("order-stats").innerHTML = `<div class="scroll"><table>
+      <thead><tr><th>目标顺序</th><th>字段 F1</th>${Object.values(columns).map(k=>"<th>"+k+"</th>").join("")}</tr></thead>
+      <tbody>${Object.entries(sides).map(([k,v])=>`<tr><td>${v}</td><td>${pct(group[k])}</td>${Object.entries(columns).map(([id,label])=>
+        `<td data-label="${label}">${group[k][id]}${id==="exact" ? " / "+group.size : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    movement.innerHTML = `<option value="all">全部 ${group.size}</option>` +
+      Object.entries(moves).map(([k,v])=>`<option value="${k}">${v} ${group.movements[k]}</option>`).join("");
+    filter();
+  }
+  $("order-groups").onclick = e => {
+    const button = e.target.closest("button");
+    if (button) choose(button.dataset.split);
+  };
+  movement.onchange = filter;
+  picker.onchange = draw;
+  choose("unseen");
+}
+
 function distractionPanel(data) {
   const labels = {rules:"标签规则", original:"原措辞组", varied:"改写组", hybrid:"规则 + 改写组"};
   const cell = (title, value) => `<td data-label="${title}">${value}</td>`;
@@ -1082,7 +1158,7 @@ function distractionPanel(data) {
   render();
 }
 
-const splits = ["test","challenge","pairs","forms","wording","distractions"];
+const splits = ["test","challenge","pairs","forms","wording","distractions","target-order"];
 let split = "test";
 for (const id of splits)
   $(id).onclick = guard(async () => {
@@ -1093,11 +1169,12 @@ let benchmarkRequest = 0;
 async function benchmark(checkpoint = "best") {
   const request = ++benchmarkRequest;
   const selected = split, visit = nonce;
-  const paths = {distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
+  const paths = {"target-order":"target-order", distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
   const data = await api(paths[selected] || "benchmarks?split=" + selected);
   if (request !== benchmarkRequest || split !== selected || visit !== nonce) return;
   for (const id of splits)
     $(id).classList.toggle("active", selected === id);
+  if (selected === "target-order") return targetOrderPanel(data);
   if (selected === "distractions") return distractionPanel(data);
   if (selected === "wording") return wordingComparison(data);
   if (selected === "forms") return productForms(data);

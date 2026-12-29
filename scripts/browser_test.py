@@ -256,6 +256,38 @@ def exercise(port, shots):
             assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
             if width == 390:
                 capture("wording-mobile")
+        click("字段顺序 · 4 组")
+        expect(page.locator("#order-groups button")).to_have_count(4)
+        expect(page.locator("#order-case option")).to_have_count(30)
+        expect(page.locator("#order-stats")).to_contain_text("80.48%")
+        with page.expect_download() as order_file:
+            page.locator("#order-trial a").click()
+        results = json.loads(order_file.value.path().read_text())
+        for split, result in results["groups"].items():
+            page.locator(f'#order-groups [data-split="{split}"]').click()
+            expect(page.locator("#order-case option")).to_have_count(result["size"])
+            for move, count in result["movements"].items():
+                page.select_option("#order-move", move)
+                expect(page.locator("#order-case option")).to_have_count(count)
+                if count:
+                    expect(page.locator("#order-example article")).to_have_count(2)
+                else:
+                    expect(page.locator("#order-case")).to_be_disabled()
+        page.locator('#order-groups [data-split="challenge"]').click()
+        page.select_option("#order-move", "down")
+        page.select_option("#order-case", "C01")
+        case = page.locator("#order-example article").last
+        expect(case).to_contain_text("无法解析为有效对象")
+        for side in page.locator("#order-example article").all():
+            side.locator("summary").click()
+            expect(side.locator("pre")).to_be_visible()
+        assert case.locator("pre").inner_text().count('"价格"') == 2
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 960})
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+        if shots:
+            page.locator("#order-trial").screenshot(path=shots / "target-order.png")
+        page.set_viewport_size({"width": 320, "height": 844})
         click("干扰金额 · 12 组")
         expect(page.locator("#distractor tbody tr")).to_have_count(4)
         expect(page.locator("#distractor")).to_contain_text("82.61%")
