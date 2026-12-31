@@ -75,3 +75,69 @@ def test_scope_archive(name, invalid, delivery):
             assert result == {**original, "review": "correct", "ready": False}
         else:
             assert result == original
+
+
+@pytest.mark.parametrize("name", ["varied", "mention"])
+def test_hybrid_freight_controls_are_complete_and_keep_original_model_outputs(name):
+    from app.domain import Item, review_candidates
+    from app.inference import Hybrid
+
+    batch = json.loads(Path(f"docs/results/price-scope/{name}.json").read_text())
+    outputs = {p["id"]: p["raw"] for p in batch["predictions"]}
+    for row in scope_cases():
+        item = Item(category=row["category"], text=row["text"])
+        model = outputs[row["id"]]
+        engine = Hybrid(lambda _, response=model: response)
+        route, reason = engine.decision(item)
+        result = engine(item)
+        reviewed = review_candidates(item, result)
+        if not row["target"]:
+            assert route == "adapter" and result == model
+            assert "价格" in reviewed["required_missing"]
+            continue
+        assert route == "rules"
+        if row["id"].endswith("-delivery"):
+            assert "配送" in reason
+        assert not reviewed["issues"] and not reviewed["required_missing"]
+        assert reviewed["evidence"]["价格"]["quote"] == row["target"]
+        assert "包装" not in reviewed["values"]
+        if row["category"] == "数码":
+            assert reviewed["evidence"]["功率"]["quote"] in item.text
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "会员包邮吗",
+        "领取会员包邮券",
+        "购买两件免邮且售价变为75元",
+        "不包邮",
+        "首单包邮；优惠券：12元",
+        "会员免邮；会员免邮",
+        "首单包邮；价格：95元",
+        "新客包邮；仅限新人",
+        "包邮；容量：800ml",
+        "此价仅限会员免邮",
+        "满2件包邮还是免运费",
+        "会员免邮；包装：包邮",
+        "首单免邮；品牌：未知",
+    ],
+)
+def test_routing_does_not_skip_ambiguous_or_extra_promotion_terms(note):
+    from app.domain import Item
+    from app.inference import Hybrid
+
+    item = Item(category="杯壶", text="品名：金沙杯；品类：水杯；售价：84元；容量：420ml；" + note)
+    assert Hybrid.decision(item)[0] == "adapter"
+
+
+@pytest.mark.parametrize(
+    "value", ["包邮", "会员包邮", "首单免邮", "免运费", "免费配送", "纸箱包邮"]
+)
+def test_a_delivery_benefit_cannot_fill_packaging(value):
+    from app.domain import Item, review_candidates
+
+    item = Item(category="服饰", text="品名：琥珀毛衣；品类：毛衣；售价：107元；尺码：M；" + value)
+    result = review_candidates(item, json.dumps({"包装": value}))
+    assert "包装" not in result["values"] and "包装" not in result["evidence"]
+    assert any("配送" in issue for issue in result["issues"])

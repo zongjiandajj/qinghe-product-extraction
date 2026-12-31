@@ -980,3 +980,24 @@ def test_hybrid_keeps_both_prices_for_review_but_exports_only_the_public_one(tmp
         assert decision(c, row, fields=fields).is_success
         data = c.get(export).raise_for_status().text
         assert "96.00" in data and "71.00" not in data
+
+
+def test_shipping_benefit_is_not_packaging_even_after_manual_edit(tmp_path):
+    from app.inference import Hybrid
+
+    item = dict(
+        category="数码",
+        text="商品名称：浅湾投影仪；品类：投影仪；功率：45W；包装：纸箱；售价：860元。购买2件以上包邮",
+    )
+    with TestClient(create_app(tmp_path / "delivery.db", Hybrid(lambda _: "{}"), "hybrid")) as c:
+        job = submit(c, [item])
+        (row,) = wait(c, job)
+        assert row["model"] == "rules"
+        fields = quotes(row)
+        assert fields["功率"] == "45W" and fields["包装"] == "纸箱"
+        wrong = {**fields, "包装": "包邮"}
+        assert not preview(c, row, wrong).json()["approvable"]
+        assert decision(c, row, fields=wrong).status_code == 422
+        assert decision(c, row, fields=fields).is_success
+        data = c.get(f"/api/jobs/{job}/export").json()
+        assert data[0]["包装"] == "纸箱" and data[0]["价格"] == "860.00"

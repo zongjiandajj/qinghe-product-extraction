@@ -566,8 +566,18 @@ def review_measure(item, report, key):
         report["required_missing"].append(key)
 
 
+FREIGHT_BENEFIT = re.compile(r"包邮|免邮|免运费|免费配送|免配送费|运费全免")
+
+
 def review_fields(item, raw):
     report = inspect(item, raw)
+    # An exact substring is insufficient: shipping is not physical packaging.
+    packaging = report["evidence"].get("包装")
+    if packaging and FREIGHT_BENEFIT.search(packaging["quote"]):
+        del report["evidence"]["包装"]
+        del report["values"]["包装"]
+        report["missing"].append("包装")
+        report["issues"].append("包装 · 含配送优惠，请仅摘录实际包装或留空")
     if item.category in ("数码", "杯壶"):
         review_measure(item, report, EXTRA[item.category][0])
     span = report["evidence"].get("尺码")

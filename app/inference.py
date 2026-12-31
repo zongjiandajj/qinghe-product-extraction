@@ -5,6 +5,7 @@ from pathlib import Path
 from app.domain import (
     CONDITIONAL_LABELS,
     CONDITIONAL_REASON,
+    FREIGHT_BENEFIT,
     MONEY,
     TERM,
     TERM_NOTE,
@@ -82,6 +83,11 @@ PROMO_SEGMENT = re.compile(
 )
 
 
+# Ignore at most one standalone shipping-only clause. No amounts, questions,
+# combinations with a price promotion, or unknown qualifiers may pass here.
+DELIVERY_SEGMENT = re.compile(rf"(?:{TERM} *(?:才|可享|享)?)? *(?:{FREIGHT_BENEFIT.pattern})")
+
+
 class Hybrid:
     """Use rules only for complete, unambiguous, fully tagged records."""
 
@@ -92,13 +98,17 @@ class Hybrid:
     def decision(item):
         text = clean(item.text)
         parts = segments(text)
-        plain = [part for part in parts if not PROMO_SEGMENT.fullmatch(part.strip())]
-        promotions = len(parts) - len(plain)
+        tagged_parts = [p for p in parts if not DELIVERY_SEGMENT.fullmatch(p.strip())]
+        delivery = len(parts) - len(tagged_parts)
+        plain = [part for part in tagged_parts if not PROMO_SEGMENT.fullmatch(part.strip())]
+        promotions = len(tagged_parts) - len(plain)
+        if delivery and (delivery > 1 or promotions):
+            return "adapter", "有多项配送或价格优惠"
         if promotions > 1:
             return "adapter", "存在多笔条件价"
         # Check field completeness on the remaining tags only. Extract and
         # validate against the untouched source, including the excluded offer.
-        pairs = tagged(";".join(plain)) if promotions else tagged(text)
+        pairs = tagged(";".join(plain)) if promotions or delivery else tagged(text)
         # One recognized, unique key per segment. Never discard a free-text tail.
         if not pairs:
             return "adapter", "未找到可用标签"
@@ -106,7 +116,7 @@ class Hybrid:
             return "adapter", "存在重复标签或未识别的片段"
         if not pairs.keys() <= schema(item.category)["properties"].keys():
             return "adapter", "部分标签不属于当前类目"
-        if any(p.count(":") != 1 or re.search("[,!?，！？]", p) for p in parts):
+        if any(p.count(":") != 1 or re.search("[,!?，！？]", p) for p in tagged_parts):
             return "adapter", "标签内还包含其他语句或分隔符"
         try:
             checked = review_fields(item, rules(item))
@@ -125,6 +135,10 @@ class Hybrid:
             ):
                 return "adapter", "不能确认唯一普通售价与条件价"
             return "rules", "已核对唯一普通售价，排除一笔条件价，必填项齐全"
+        if delivery:
+            if len(checked["amounts"]) != 1 or checked["amounts"][0]["kind"] != "offer":
+                return "adapter", "配送说明之外的价格证据不唯一"
+            return "rules", "单独一项配送优惠，不作包装，原文标签及必填项已核验"
         return "rules", "标签逐段匹配，必填项齐全且通过校验"
 
     def select(self, item):
