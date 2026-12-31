@@ -1454,7 +1454,70 @@ function priceTermsPanel(data) {
   render();
 }
 
-const splits = ["price-terms","quote-order","spec-pairs","test","challenge","pairs","forms","wording","distractions","target-order"];
+function packingPanel(data) {
+  const names = {varied:"固定顺序 LoRA",varied_hybrid:"固定顺序 + 分流",
+    mention:"原文顺序 LoRA",mention_hybrid:"原文顺序 + 分流",rules:"标签规则"};
+  const modes = {plain:"无包装信息",delivery:"只加配送优惠",pack:"只加包装",both:"包装与配送同时出现"};
+  const products = data.rows.filter(r => r.id.endsWith("-plain"));
+  $("metrics").innerHTML = `<section id="packing-panel" class="card paired wording">
+    <div class="row spread"><h2>包邮会被填进包装吗？</h2>
+      <a href="/api/packing" download="packing.json">下载 48 条对照 ↓</a></div>
+    <p>12 件合成商品，每件改写 4 次。标签和自然句各 24 条。整条正确要求所有字段与标注一致，含可选包装。</p>
+    <div class="row">
+      <label for="packing-arm">方案</label><select id="packing-arm">${Object.entries(names).map(([key,name]) =>
+        `<option value="${key}">${name}</option>`).join("")}</select>
+      <label for="packing-id">商品</label><select id="packing-id">${products.map(r =>
+        `<option value="${esc(r.id.split("-")[0])}">${esc(r.id.split("-")[0])} · ${esc(r.expected.商品名称)}</option>`).join("")}</select>
+      <button type="button" id="packing-next">下一组差异 →</button>
+    </div>
+    <div id="packing-result" aria-live="polite"></div>
+    <p>模型输出取自本机归档。分流按当前规则选路，复核通过仍需人工确认。差异按复核后字段与标注比较。</p>
+  </section>`;
+  function render(next = false) {
+    const name = $("packing-arm").value;
+    const arm = data.arms[name], totals = arm.summary;
+    const picker = $("packing-id");
+    const failures = products.map((r,i) => i).filter(i =>
+      Object.keys(modes).some(mode => !arm.scores[picker.options[i].value+"-"+mode].ready_exact));
+    $("packing-next").disabled = !failures.length;
+    if (next && failures.length)
+      picker.selectedIndex = failures.find(i => i > picker.selectedIndex) ?? failures[0];
+    const rows = data.rows.filter(r => r.id.startsWith(picker.value + "-"));
+    const summary = [
+      ["原始整条正确",totals.literal,data.rows.length],
+      ["正确且可送审",totals.ready_exact,data.rows.length],
+      ["可送审但有差异",totals.ready_wrong,totals.ready],
+      ["四种写法全通过且正确",totals.complete,products.length]
+    ];
+    $("packing-result").innerHTML = `<div class="pack-grid pack-summary">${summary.map(([title,n,count]) =>
+      `<article>${title}<strong>${count ? n+" / "+count : "暂无送审"}</strong></article>`).join("")}</div>
+      <div class="wording-source"><b>${rows[0].style === "prose" ? "自然句" : "标签"}</b>　${esc(rows[0].text)}</div>
+      <div class="pack-grid">${rows.map(r => {
+        const score = arm.scores[r.id], mode = r.id.split("-")[1];
+        const route = data.routes[r.id];
+        const verdict = score.ready_exact ? "正确且可送审" : score.ready ? "有差异仍可送审" : "需处理";
+        const note = name.endsWith("_hybrid") ? (route.route === "rules" ? "标签规则" : "模型") + " · " + route.reason : "";
+        return `<article data-mode="${mode}">
+          <div class="row spread"><b>${modes[mode]}</b><strong class="${score.ready_exact ? "pass":"warn"}">${verdict}</strong></div>
+          <div class="pack-delta">${esc(r.text.slice(rows[0].text.length+1) || "保持原文")}</div>
+          <div>包装标注　${esc(r.expected.包装 || "留空")}　／　复核后　${esc(score.fields === null ? "无效输出" : score.fields.包装 || "留空")}</div>
+          <div>${score.fields === null ? "未生成有效字段" : score.exact ? "全部字段一致" : "差异字段　" + esc(score.different.join("、"))}</div>
+          <details><summary>查看原始输出与复核依据</summary>
+            ${note ? `<p>${esc(note)}</p>` : ""}
+            <pre>${esc(score.raw)}</pre>
+            <p>标注　${esc(JSON.stringify(r.expected))}</p>
+            <p>复核　${esc(score.issues.join("；") || "未触发提示")}</p>
+          </details>
+        </article>`;
+      }).join("")}</div>`;
+  }
+  $("packing-id").value = "P11";
+  $("packing-id").onchange = $("packing-arm").onchange = () => render();
+  $("packing-next").onclick = () => render(true);
+  render();
+}
+
+const splits = ["packing","price-terms","quote-order","spec-pairs","test","challenge","pairs","forms","wording","distractions","target-order"];
 let split = "test";
 for (const id of splits)
   $(id).onclick = guard(async () => {
@@ -1465,11 +1528,12 @@ let benchmarkRequest = 0;
 async function benchmark(checkpoint = "best") {
   const request = ++benchmarkRequest;
   const selected = split, visit = nonce;
-  const paths = {"price-terms":"price-terms","quote-order":"quote-order","spec-pairs":"spec-pairs","target-order":"target-order", distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
+  const paths = {packing:"packing","price-terms":"price-terms","quote-order":"quote-order","spec-pairs":"spec-pairs","target-order":"target-order", distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
   const data = await api(paths[selected] || "benchmarks?split=" + selected);
   if (request !== benchmarkRequest || split !== selected || visit !== nonce) return;
   for (const id of splits)
     $(id).classList.toggle("active", selected === id);
+  if (selected === "packing") return packingPanel(data);
   if (selected === "price-terms") return priceTermsPanel(data);
   if (selected === "quote-order") return quoteOrderPanel(data);
   if (selected === "spec-pairs") return specPanel(data);

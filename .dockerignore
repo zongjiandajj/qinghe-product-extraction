@@ -20,3 +20,6 @@
 
 !data/price_terms.jsonl
 !docs/results/price-terms/*.json
+
+!data/packing.jsonl
+!docs/results/packing/*.json

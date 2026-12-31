@@ -882,3 +882,21 @@ th {
   #terms-totals article, #terms-cases article { padding:10px; }
   #terms-panel select { width:100%; }
 }
+
+.pack-grid { display:grid; gap:12px; margin:16px 0; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.pack-grid article { border:1px solid var(--line); padding:15px; border-radius:12px; overflow-wrap:anywhere; }
+.pack-grid .row { margin:0 0 8px; }
+.pack-grid .pass { color:var(--green); }
+.pack-grid .warn { color:#ac431d; }
+.pack-grid details { margin-top:12px; }
+.pack-grid pre { white-space:pre-wrap; word-break:break-all; }
+.pack-delta { color:#725116; margin-bottom:8px; }
+.pack-summary { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.pack-summary article { background:#eff5f3; border:0; color:#47665c; }
+.pack-summary strong { display:block; font-size:21px; color:#125e48; font-variant-numeric:tabular-nums; }
+@media(max-width:780px) {
+  .pack-grid { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .pack-summary { grid-template-columns:repeat(2,minmax(0,1fr)); font-size:13px; }
+  .pack-grid article { padding:10px; }
+  #packing-panel select { width:100%; }
+}

@@ -5,7 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --retries 2 -r requirements.txt && useradd -u 10001 -m qinghe && mkdir state && chown qinghe state
 COPY app app
 COPY examples examples
-COPY data/spec_pairs.jsonl data/quote_order.jsonl data/price_terms.jsonl data/
+COPY data/spec_pairs.jsonl data/quote_order.jsonl data/price_terms.jsonl data/packing.jsonl data/
 COPY docs/results docs/results
 USER qinghe
 EXPOSE 8000

@@ -22,6 +22,7 @@ from app.domain import COMMON, EXTRA, REQUIRED, Item, schema
 from app.forms import report as forms_report
 from app.imports import LIMIT, ImportSource, inspect_source, require_unique_keys
 from app.inference import REPO, engine
+from app.packing import report as packing_report
 from app.price_terms import report as terms_report
 from app.prices import report as price_report
 from app.quote_order import report as quote_order_report
@@ -134,6 +135,10 @@ def create_app(path=None, predict=None, kind=None):
             k: json.loads((ROOT / "docs/results" / f"{prefix}{k}.json").read_text())
             for k in ("rules", "base", "adapter")
         }
+
+    @api.get("/api/packing")
+    def packing():
+        return packing_report(ROOT / "docs/results/packing")
 
     @api.get("/api/price-terms")
     def price_terms():

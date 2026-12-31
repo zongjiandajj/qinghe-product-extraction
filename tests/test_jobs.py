@@ -1001,3 +1001,18 @@ def test_shipping_benefit_is_not_packaging_even_after_manual_edit(tmp_path):
         assert decision(c, row, fields=fields).is_success
         data = c.get(f"/api/jobs/{job}/export").json()
         assert data[0]["包装"] == "纸箱" and data[0]["价格"] == "860.00"
+
+
+def test_packaging_measure_is_not_exportable_even_when_found_in_text(client):
+    item = dict(
+        category="数码",
+        text="商品名称：澜尾小音箱；品类：音箱；功率：12W；售价：156元；采用吸塑盒包装",
+    )
+    job = submit(client, [item])
+    (row,) = wait(client, job)
+    fields = quotes(row)
+    wrong = {**fields, "包装": "12W"}
+    assert not preview(client, row, wrong).json()["approvable"]
+    assert decision(client, row, fields=wrong).status_code == 422
+    assert decision(client, row, fields={**fields, "包装": "吸塑盒"}).is_success
+    assert client.get(f"/api/jobs/{job}/export").json()[0]["包装"] == "吸塑盒"

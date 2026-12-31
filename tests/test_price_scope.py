@@ -66,13 +66,18 @@ def test_scope_archive(name, invalid, delivery):
     assert summary["unsafe"] == [f"K{n:02}-limit" for n in range(1, 13)]
     rescored = replay["summary"]
     assert rescored["raw"] == summary["raw"]
-    assert rescored["ready"] == {**summary["ready"], "limit": 0}
+    delivery_ready = 9 if name == "mention" else delivery
+    assert rescored["ready"] == {"plain": 12, "limit": 0, "delivery": delivery_ready}
     assert rescored["review"] == {**summary["review"], "limit": 12, "complete": 12 - invalid}
     assert rescored["unsafe"] == []
     for key, result in replay["details"].items():
         original = batch["details"][key]
         if key.endswith("-limit"):
             assert result == {**original, "review": "correct", "ready": False}
+        elif name == "mention" and key == "K11-delivery":
+            pred = next(p for p in batch["predictions"] if p["id"] == key)
+            assert json.loads(pred["raw"])["包装"] == "新客"
+            assert original["ready"] and result == {**original, "ready": False}
         else:
             assert result == original
 

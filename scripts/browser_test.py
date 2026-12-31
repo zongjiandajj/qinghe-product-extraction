@@ -389,6 +389,34 @@ def exercise(port, shots):
         report = json.loads(terms_data.value.path().read_text())
         assert len(report["rows"]) == 60 and len(report["overrides"]) == 30
         page.set_viewport_size({"width": 320, "height": 844})
+        click("包装与包邮 · 12 组")
+        expect(page.locator("#packing-id option")).to_have_count(12)
+        expect(page.locator("#packing-result [data-mode]")).to_have_count(4)
+        wrong = page.locator('#packing-result [data-mode="pack"]')
+        expect(wrong).to_contain_text("需处理")
+        wrong.locator("summary").click()
+        expect(wrong.locator("pre")).to_contain_text("12W")
+        expect(wrong).to_contain_text("仅含容量或功率")
+        page.select_option("#packing-arm", "varied_hybrid")
+        expect(page.locator(".pack-summary")).to_contain_text("40 / 48")
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 930})
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+            if shots and width in (390, 1440):
+                name = "packing-mobile" if width == 390 else "packing"
+                page.locator("#packing-panel").screenshot(path=shots / f"{name}.png")
+        page.select_option("#packing-arm", "mention")
+        expect(wrong).to_contain_text("有差异仍可送审")
+        page.locator("#packing-next").click()
+        expect(page.locator("#packing-id")).not_to_have_value("P11")
+        page.select_option("#packing-arm", "rules")
+        page.select_option("#packing-id", "P01")
+        expect(wrong).to_contain_text("正确且可送审")
+        with page.expect_download() as packing_data:
+            page.locator("#packing-panel a").click()
+        packing = json.loads(packing_data.value.path().read_text())
+        assert len(packing["rows"]) == 48 and len(packing["arms"]) == 5
+        page.set_viewport_size({"width": 320, "height": 844})
         click("规格缺失 · 12 组")
         expect(page.locator("#spec-id option")).to_have_count(12)
         expect(page.locator("#spec-result article").first).to_contain_text("误填")

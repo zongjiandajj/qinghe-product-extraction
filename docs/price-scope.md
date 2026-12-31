@@ -51,3 +51,5 @@ done
 在相同的 12 件开发样本上回放两个适配器，只有配送优惠的输入达到送审条件的条数分别从 9 和 10 增至 12。普通价仍为 12/12，跨句限制价仍为 0/12 误放行。三组各自的原始输出未改动。这里的变化来自混合分流，并未重新训练或测量耗时。多项优惠、含疑问的说明和额外未识别字段仍走模型。
 
 复验可执行 `python -m pytest -q tests/test_price_scope.py tests/test_jobs.py -k "freight_controls or skip_ambiguous or delivery_benefit or shipping_benefit"`。
+
+[包装实验](packing.md)补充了配送条件片段的核验。原文顺序模型在 K11 的包装栏写入了“新客”，因此按最新规则复核，配送组单模型可送审从 10/12 降至 9/12。该条售价本身仍正确。上表保留当时的对照，混合分流后仍为 12/12。
