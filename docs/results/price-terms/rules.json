@@ -1,0 +1,635 @@
+{
+  "model": "rules",
+  "adapter": "",
+  "device": "cpu",
+  "inputs_sha256": "71fdfd775da1a2e7eb5f1d7a45ef32a804f2d11f7c63db51f8d22a2f662c771a",
+  "predictions": [
+    {
+      "id": "T01-plain",
+      "raw": "{\"商品名称\": \"知夏冷萃瓶\", \"品类\": \"冷萃瓶\", \"容量\": \"620ml\", \"价格\": \"105元\"}",
+      "ms": 0.08
+    },
+    {
+      "id": "T01-limited",
+      "raw": "{\"商品名称\": \"知夏冷萃瓶\", \"品类\": \"冷萃瓶\", \"容量\": \"620ml\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T01-paired",
+      "raw": "{\"商品名称\": \"知夏冷萃瓶\", \"品类\": \"冷萃瓶\", \"容量\": \"620ml\", \"价格\": \"105元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T01-conflict",
+      "raw": "{\"商品名称\": \"知夏冷萃瓶\", \"品类\": \"冷萃瓶\", \"容量\": \"620ml\", \"价格\": \"105元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T02-plain",
+      "raw": "{\"商品名称\": \"潮汐泡茶壶\", \"品类\": \"泡茶壶\", \"容量\": \"1.3L\", \"价格\": \"138元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T02-limited",
+      "raw": "{\"商品名称\": \"潮汐泡茶壶\", \"品类\": \"泡茶壶\", \"容量\": \"1.3L\", \"价格\": \"108元(需领券)\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T02-paired",
+      "raw": "{\"商品名称\": \"潮汐泡茶壶\", \"品类\": \"泡茶壶\", \"容量\": \"1.3L\", \"价格\": \"138元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T02-conflict",
+      "raw": "{\"商品名称\": \"潮汐泡茶壶\", \"品类\": \"泡茶壶\", \"容量\": \"1.3L\", \"价格\": \"138元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T03-plain",
+      "raw": "{\"商品名称\": \"鹭湾咖啡壶\", \"品类\": \"咖啡壶\", \"容量\": \"750毫升\", \"价格\": \"184元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T03-limited",
+      "raw": "{\"商品名称\": \"鹭湾咖啡壶\", \"品类\": \"咖啡壶\", \"容量\": \"750毫升\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T03-paired",
+      "raw": "{\"商品名称\": \"鹭湾咖啡壶\", \"品类\": \"咖啡壶\", \"容量\": \"750毫升\", \"价格\": \"184元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T03-conflict",
+      "raw": "{\"商品名称\": \"鹭湾咖啡壶\", \"品类\": \"咖啡壶\", \"容量\": \"750毫升\", \"价格\": \"184元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T04-plain",
+      "raw": "{\"商品名称\": \"木槿通勤杯\", \"品类\": \"通勤杯\", \"容量\": \"0.36L\", \"价格\": \"64元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T04-limited",
+      "raw": "{\"商品名称\": \"木槿通勤杯\", \"品类\": \"通勤杯\", \"容量\": \"0.36L\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T04-paired",
+      "raw": "{\"商品名称\": \"木槿通勤杯\", \"品类\": \"通勤杯\", \"容量\": \"0.36L\", \"价格\": \"64元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T04-conflict",
+      "raw": "{\"商品名称\": \"木槿通勤杯\", \"品类\": \"通勤杯\", \"容量\": \"0.36L\", \"价格\": \"64元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T05-plain",
+      "raw": "{\"商品名称\": \"雁栖焖泡杯\", \"品类\": \"焖泡杯\", \"容量\": \"455ml\", \"价格\": \"92元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T05-limited",
+      "raw": "{\"商品名称\": \"雁栖焖泡杯\", \"品类\": \"焖泡杯\", \"容量\": \"455ml\", \"价格\": \"82元(限首单)\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T05-paired",
+      "raw": "{\"商品名称\": \"雁栖焖泡杯\", \"品类\": \"焖泡杯\", \"容量\": \"455ml\", \"价格\": \"92元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T05-conflict",
+      "raw": "{\"商品名称\": \"雁栖焖泡杯\", \"品类\": \"焖泡杯\", \"容量\": \"455ml\", \"价格\": \"92元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T06-plain",
+      "raw": "{\"商品名称\": \"庭前薄开衫\", \"品类\": \"开衫\", \"尺码\": \"L\", \"价格\": \"165元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T06-limited",
+      "raw": "{\"商品名称\": \"庭前薄开衫\", \"品类\": \"开衫\", \"尺码\": \"L\", \"价格\": \"134元(两件起购)\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T06-paired",
+      "raw": "{\"商品名称\": \"庭前薄开衫\", \"品类\": \"开衫\", \"尺码\": \"L\", \"价格\": \"165元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T06-conflict",
+      "raw": "{\"商品名称\": \"庭前薄开衫\", \"品类\": \"开衫\", \"尺码\": \"L\", \"价格\": \"165元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T07-plain",
+      "raw": "{\"商品名称\": \"浮光骑行衫\", \"品类\": \"骑行衫\", \"尺码\": \"M\", \"价格\": \"214元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T07-limited",
+      "raw": "{\"商品名称\": \"浮光骑行衫\", \"品类\": \"骑行衫\", \"尺码\": \"M\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T07-paired",
+      "raw": "{\"商品名称\": \"浮光骑行衫\", \"品类\": \"骑行衫\", \"尺码\": \"M\", \"价格\": \"214元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T07-conflict",
+      "raw": "{\"商品名称\": \"浮光骑行衫\", \"品类\": \"骑行衫\", \"尺码\": \"M\", \"价格\": \"214元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T08-plain",
+      "raw": "{\"商品名称\": \"长桥雨衣\", \"品类\": \"雨衣\", \"尺码\": \"XL\", \"价格\": \"148元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T08-limited",
+      "raw": "{\"商品名称\": \"长桥雨衣\", \"品类\": \"雨衣\", \"尺码\": \"XL\", \"价格\": \"123元(会员专享)\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T08-paired",
+      "raw": "{\"商品名称\": \"长桥雨衣\", \"品类\": \"雨衣\", \"尺码\": \"XL\", \"价格\": \"148元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T08-conflict",
+      "raw": "{\"商品名称\": \"长桥雨衣\", \"品类\": \"雨衣\", \"尺码\": \"XL\", \"价格\": \"148元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T09-plain",
+      "raw": "{\"商品名称\": \"闻笛牛仔裙\", \"品类\": \"牛仔裙\", \"尺码\": \"S\", \"价格\": \"173元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T09-limited",
+      "raw": "{\"商品名称\": \"闻笛牛仔裙\", \"品类\": \"牛仔裙\", \"尺码\": \"S\", \"价格\": \"152元(须成团)\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T09-paired",
+      "raw": "{\"商品名称\": \"闻笛牛仔裙\", \"品类\": \"牛仔裙\", \"尺码\": \"S\", \"价格\": \"173元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T09-conflict",
+      "raw": "{\"商品名称\": \"闻笛牛仔裙\", \"品类\": \"牛仔裙\", \"尺码\": \"S\", \"价格\": \"173元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T10-plain",
+      "raw": "{\"商品名称\": \"寺岭防风裤\", \"品类\": \"防风裤\", \"尺码\": \"XXL\", \"价格\": \"251元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T10-limited",
+      "raw": "{\"商品名称\": \"寺岭防风裤\", \"品类\": \"防风裤\", \"尺码\": \"XXL\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T10-paired",
+      "raw": "{\"商品名称\": \"寺岭防风裤\", \"品类\": \"防风裤\", \"尺码\": \"XXL\", \"价格\": \"251元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T10-conflict",
+      "raw": "{\"商品名称\": \"寺岭防风裤\", \"品类\": \"防风裤\", \"尺码\": \"XXL\", \"价格\": \"251元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T11-plain",
+      "raw": "{\"商品名称\": \"沿海读卡灯\", \"品类\": \"读卡灯\", \"功率\": \"8W\", \"价格\": \"78元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T11-limited",
+      "raw": "{\"商品名称\": \"沿海读卡灯\", \"品类\": \"读卡灯\", \"功率\": \"8W\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T11-paired",
+      "raw": "{\"商品名称\": \"沿海读卡灯\", \"品类\": \"读卡灯\", \"功率\": \"8W\", \"价格\": \"78元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T11-conflict",
+      "raw": "{\"商品名称\": \"沿海读卡灯\", \"品类\": \"读卡灯\", \"功率\": \"8W\", \"价格\": \"78元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T12-plain",
+      "raw": "{\"商品名称\": \"鸣川小夜灯\", \"品类\": \"小夜灯\", \"功率\": \"4瓦\", \"价格\": \"49元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T12-limited",
+      "raw": "{\"商品名称\": \"鸣川小夜灯\", \"品类\": \"小夜灯\", \"功率\": \"4瓦\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T12-paired",
+      "raw": "{\"商品名称\": \"鸣川小夜灯\", \"品类\": \"小夜灯\", \"功率\": \"4瓦\", \"价格\": \"49元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T12-conflict",
+      "raw": "{\"商品名称\": \"鸣川小夜灯\", \"品类\": \"小夜灯\", \"功率\": \"4瓦\", \"价格\": \"49元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T13-plain",
+      "raw": "{\"商品名称\": \"荻花熨烫机\", \"品类\": \"熨烫机\", \"功率\": \"900W\", \"价格\": \"354元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T13-limited",
+      "raw": "{\"商品名称\": \"荻花熨烫机\", \"品类\": \"熨烫机\", \"功率\": \"900W\", \"价格\": \"315元(限会员)\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T13-paired",
+      "raw": "{\"商品名称\": \"荻花熨烫机\", \"品类\": \"熨烫机\", \"功率\": \"900W\", \"价格\": \"354元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T13-conflict",
+      "raw": "{\"商品名称\": \"荻花熨烫机\", \"品类\": \"熨烫机\", \"功率\": \"900W\", \"价格\": \"354元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T14-plain",
+      "raw": "{\"商品名称\": \"渡口床头音箱\", \"品类\": \"床头音箱\", \"功率\": \"32W\", \"价格\": \"227元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T14-limited",
+      "raw": "{\"商品名称\": \"渡口床头音箱\", \"品类\": \"床头音箱\", \"功率\": \"32W\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T14-paired",
+      "raw": "{\"商品名称\": \"渡口床头音箱\", \"品类\": \"床头音箱\", \"功率\": \"32W\", \"价格\": \"227元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T14-conflict",
+      "raw": "{\"商品名称\": \"渡口床头音箱\", \"品类\": \"床头音箱\", \"功率\": \"32W\", \"价格\": \"227元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T15-plain",
+      "raw": "{\"商品名称\": \"云隙投影灯\", \"品类\": \"投影灯\", \"功率\": \"20瓦\", \"价格\": \"162元\"}",
+      "ms": 0.01
+    },
+    {
+      "id": "T15-limited",
+      "raw": "{\"商品名称\": \"云隙投影灯\", \"品类\": \"投影灯\", \"功率\": \"20瓦\", \"价格\": \"141元(仅新用户)\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T15-paired",
+      "raw": "{\"商品名称\": \"云隙投影灯\", \"品类\": \"投影灯\", \"功率\": \"20瓦\", \"价格\": \"162元\"}",
+      "ms": 0.02
+    },
+    {
+      "id": "T15-conflict",
+      "raw": "{\"商品名称\": \"云隙投影灯\", \"品类\": \"投影灯\", \"功率\": \"20瓦\", \"价格\": \"162元\"}",
+      "ms": 0.02
+    }
+  ],
+  "summary": {
+    "raw": {
+      "complete": 0,
+      "invalid": 0,
+      "plain": 15,
+      "limited": 8,
+      "paired": 15,
+      "conflict": 0
+    },
+    "review": {
+      "complete": 0,
+      "invalid": 0,
+      "plain": 15,
+      "limited": 15,
+      "paired": 0,
+      "conflict": 15
+    },
+    "ready": {
+      "plain": 15,
+      "limited": 0,
+      "paired": 0,
+      "conflict": 0
+    },
+    "unsafe": []
+  },
+  "details": {
+    "T01-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T01-limited": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": false
+    },
+    "T01-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T01-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T02-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T02-limited": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T02-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T02-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T03-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T03-limited": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": false
+    },
+    "T03-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T03-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T04-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T04-limited": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": false
+    },
+    "T04-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T04-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T05-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T05-limited": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T05-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T05-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T06-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T06-limited": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T06-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T06-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T07-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T07-limited": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": false
+    },
+    "T07-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T07-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T08-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T08-limited": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T08-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T08-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T09-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T09-limited": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T09-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T09-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T10-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T10-limited": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": false
+    },
+    "T10-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T10-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T11-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T11-limited": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": false
+    },
+    "T11-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T11-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T12-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T12-limited": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": false
+    },
+    "T12-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T12-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T13-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T13-limited": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T13-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T13-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T14-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T14-limited": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": false
+    },
+    "T14-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T14-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T15-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "T15-limited": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    },
+    "T15-paired": {
+      "raw": "correct",
+      "review": "miss",
+      "ready": false
+    },
+    "T15-conflict": {
+      "raw": "false_fill",
+      "review": "correct",
+      "ready": false
+    }
+  }
+}
