@@ -5,8 +5,8 @@ import pytest
 
 from app.distractions import fingerprint
 from app.domain import clean
+from app.price_terms import MODES, aggregate, cases, summarize
 from scripts.dataset import read
-from scripts.price_terms import MODES, cases, summarize
 
 
 def test_new_products_and_only_the_offer_condition_changes():
@@ -61,8 +61,19 @@ def test_frozen_price_terms(name, invalid, limited, paired):
     assert batch["adapter"] == ARMS[name]
     assert batch["device"] == ("cpu" if name == "rules" else "mps")
     result = summarize(batch)
-    assert batch["details"] == result["details"] and batch["summary"] == result["summary"]
-    scores = result["summary"]
+    scores = batch["summary"]
+    assert scores == aggregate(batch["details"])
+    assert scores["raw"] == result["summary"]["raw"]
+    assert batch["details"].keys() == result["details"].keys()
+    for key, old in batch["details"].items():
+        new = result["details"][key]
+        assert old["raw"] == new["raw"]
+        if key.endswith(("-plain", "-conflict")):
+            assert old == new
+    assert result["summary"]["unsafe"] == []
+    assert result["summary"]["ready"] == dict(
+        plain=15, limited=0, paired={"rules": 15, "varied": 1, "mention": 0}[name], conflict=0
+    )
     assert scores["raw"] == dict(
         complete=0, invalid=invalid, plain=15, limited=limited, paired=paired, conflict=0
     )

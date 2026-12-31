@@ -453,6 +453,23 @@ def exercise(port, shots):
         capture("price-range")
         click("＋ 新建任务")
         page.select_option("#category", "杯壶")
+        page.fill("#input", "商品名称：竹影壶；品类：水壶；容量：560ml；🎁满2件现价：85元")
+        click("开始抽取 →")
+        expect(page.locator("#review .notice")).to_contain_text("普通单件售价", timeout=90000)
+        page.locator("#amount-check summary").click()
+        page.locator("#amount-check button").first.click()
+        expect(page.locator("#quote mark")).to_have_text("85元")
+        expect(page.locator("#amount-check")).to_contain_text("条件价")
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 900})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator('[name="价格"]').fill("85元")
+        click("校验草稿")
+        expect(page.locator("#review .notice")).to_contain_text("请补充普通单件售价")
+        expect(page.locator("#export")).to_be_disabled()
+        page.set_viewport_size({"width": 390, "height": 844})
+        click("＋ 新建任务")
+        page.select_option("#category", "杯壶")
         page.fill(
             "#input",
             "品名：松雨水杯；品类：水杯；容量：480ml；售价：129元；备注：🎒现价１１９元已作废吗？",

@@ -937,3 +937,23 @@ def test_server_cross_checks_approval_against_saved_candidate_and_catalog(tmp_pa
         db.execute("UPDATE events SET detail=? WHERE kind='approve'", (json.dumps(detail),))
     with pytest.raises(Conflict, match="复核"):
         store.evidence_bundle(job)
+
+
+def test_only_a_conditional_price_blocks_manual_override_and_export(client):
+    base = "商品名称：竹影壶；品类：水壶；容量：560ml"
+    source = base + "；🎁满2件现价：85元"
+    job = submit(client, [dict(category="杯壶", text=source)])
+    (row,) = wait(client, job)
+    fields = {**quotes(row), "价格": "85元"}
+    result = preview(client, row, fields).raise_for_status().json()
+    assert not result["approvable"] and "普通单件售价" in str(result)
+    assert decision(client, row, fields=fields).status_code == 422
+    assert client.get(f"/api/jobs/{job}/export").status_code == 409
+    assert decision(client, row, "reject", note="请补充普通售价").is_success
+    (rejected,) = wait(client, job)
+    child = correction(client, rejected, source + "；售价：105元").json()["id"]
+    (replacement,) = wait(client, child)
+    assert quotes(replacement)["价格"] == "105元"
+    assert decision(client, replacement, fields=quotes(replacement)).is_success
+    exported = client.get(f"/api/jobs/{job}/export?scope=resolved").raise_for_status().json()
+    assert exported[0]["价格"] == "105.00"

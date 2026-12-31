@@ -47,8 +47,33 @@ EXCLUDED_LABELS = {
     "返现": "优惠金额",
     "赠品": "赠品金额",
 }
+# Only one public, single-unit price fits the listing schema. Keep the
+# amount and its exact offsets even when it requires an extra qualification.
+CONDITIONAL_LABELS = {
+    "券后价",
+    "会员价",
+    "拼团价",
+    "团购价",
+    "首单价",
+    "新客价",
+    "新人价",
+}
+MULTIPLE = r"(?:[2-9]|[1-9][0-9]+|两|[二三四五六七八九十]+)"
+TERM = (
+    rf"(?:(?:买满|满|购买|买)[ ]*{MULTIPLE}[ ]*件(?:以上|起购|起)?|{MULTIPLE}[ ]*件(?:起购|起|以上)"
+    r"|(?:须|需|需要)?(?:领|用)券(?:后)?|(?:仅限|限|仅)?会员(?:专享|专属)?"
+    r"|拼团成功|须成团|成团后|(?:仅限|限|仅)?(?:新用户|新客|新人)(?:首单|专享|专属)?|(?:仅限|限|仅)?首单(?:专享|专属)?)"
+)
+TERM_BEFORE = re.compile(rf"(?<!非)(?<!不){TERM}(?:可享受?|才享受?)?[ :]*$")
+TERM_NOTE = rf"(?:\( *{TERM} *\)|{TERM})"
+TERM_AFTER = re.compile(rf"[ ]*{TERM_NOTE}[ ]*(?=$|[,;|。!\n])")
+# A fragment such as “(需领券吗)” is not proof of a public price.
+# Delivery benefits do not change the price of the actual item.
+UNCLEAR_NOTE = re.compile(rf"[ ]*\( *(?:(?:{TERM})(?!免邮|包邮)|待确认|待定|待核实)")
+CONDITIONAL_VALUE = re.compile(rf"{MONEY}[ ]*{TERM_NOTE}")
+CONDITIONAL_REASON = "条件价，不作普通单件售价"
 SALE = re.compile(
-    rf"(?P<label>{'|'.join(EXCLUDED_LABELS)}|售价|现价|价格|到手价|报价|单价|成交价|券后价)"
+    rf"(?P<label>{'|'.join(EXCLUDED_LABELS)}|售价|现价|价格|到手价|报价|单价|成交价|{'|'.join(sorted(CONDITIONAL_LABELS))})"
     rf"[ :为是]*(?P<qualifier>大约|约为|约|低至|在|预计)?[ :]*(?P<amount>{MONEY})(?!\d|[.,]\d)"
 )
 NON_SALE = re.compile(
@@ -135,7 +160,9 @@ def tagged(text):
         if pair:
             key, val = pair.groups()
             key = ALIASES.get(key, key)
-            if key == "价格" and CANCELLED_LABEL.fullmatch(val):
+            if key == "价格" and (
+                CANCELLED_LABEL.fullmatch(val) or CONDITIONAL_VALUE.fullmatch(val)
+            ):
                 continue
             if val not in UNKNOWN:
                 pairs.setdefault(key, []).append(val)
@@ -212,9 +239,15 @@ def sale_evidence(text):
         elif prefix := NON_SALE.search(text[: match.start()]):
             label = prefix[0] + label
             reason = "历史、参考或受限报价"
+        elif (
+            label in CONDITIONAL_LABELS
+            or TERM_BEFORE.search(text[: match.start()])
+            or TERM_AFTER.match(tail)
+        ):
+            reason = CONDITIONAL_REASON
         elif RETRACTED.match(tail):
             reason = "报价已撤回或明确有误"
-        elif PENDING_PRICE.match(tail):
+        elif PENDING_PRICE.match(tail) or UNCLEAR_NOTE.match(tail):
             uncertain.append(span)
             kind, reason = "uncertain", PENDING_REASON
         elif foreign:
@@ -352,6 +385,12 @@ def inspect(item, raw):
         except ValueError as exc:
             issues.append(f"{k} · {exc}")
     conflicts = {}
+    if (
+        not offers
+        and not uncertain
+        and any(note["reason"] == CONDITIONAL_REASON for note in amounts)
+    ):
+        issues.append("价格 · 仅找到条件价，请补充普通单件售价")
     if uncertain:
         reason = (
             PENDING_REASON

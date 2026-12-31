@@ -143,3 +143,89 @@ def test_explicit_retraction_in_a_sentence_does_not_mask_a_new_quote(suffix):
     result = check(f"备注：现价119元{suffix}，实际售价129元。", "129元")
     assert result["values"]["价格"] == "129.00"
     assert [n["kind"] for n in result["amounts"]] == ["excluded", "offer"]
+
+
+@pytest.mark.parametrize(
+    "fragment",
+    [
+        "满两件现价85元",
+        "满３件售价：85元",
+        "购买4件以上单价85元",
+        "现价：85元（两件起购）",
+        "仅限会员现价85元",
+        "现价85元(会员专享)",
+        "会员价85元",
+        "限会员报价85元",
+        "券后价85元",
+        "领券后售价85元",
+        "用券后现价85元",
+        "现价：85元(需领券)",
+        "成团后单价85元",
+        "拼团成功现价85元",
+        "报价85元（须成团）",
+        "限首单现价85元",
+        "新用户专享售价85元",
+        "新客首单现价85元",
+        "现价85元（仅新用户）",
+    ],
+)
+def test_restricted_price_is_not_a_public_unit_price(fragment):
+    blocked = check(fragment, "85元")
+    assert not blocked["values"] and "价格" in blocked["required_missing"]
+    assert blocked["amounts"][0]["kind"] == "excluded"
+    assert "条件价" in blocked["amounts"][0]["reason"]
+    assert any("普通单件售价" in issue for issue in blocked["issues"])
+    for text in (fragment + "；售价：105元", "售价：105元；" + fragment):
+        accepted = check(text, "105元")
+        assert accepted["values"]["价格"] == "105.00"
+        assert not accepted["issues"]
+        assert "价格" not in check(text, "85元")["values"]
+
+
+def test_restricted_price_with_the_same_amount_uses_the_unconditional_occurrence():
+    text = "会员价85元；售价：85元"
+    result = check(text, "85元")
+    assert result["evidence"]["价格"]["start"] == text.rindex("85元")
+
+
+@pytest.mark.parametrize("extra", ["满2件免邮", "会员有赠品", "用券后运费0元", "新客首单立减10元"])
+def test_independent_benefits_do_not_reclassify_a_price(extra):
+    result = check("单价85元，" + extra, "85元")
+    assert result["values"]["价格"] == "85.00"
+
+
+@pytest.mark.parametrize("note", ["现价：85元（需领券吗）", "现价：85元（会员专享或普通）"])
+def test_ambiguous_price_note_keeps_conflict(note):
+    result = check("售价：105元；" + note, "105元")
+    assert "价格" not in result["values"] and result["issues"]
+
+
+@pytest.mark.parametrize(
+    "fragment",
+    [
+        "现价85元（需领券吗）",
+        "报价85元(仅会员或普通用户)",
+        "售价85元（会员价？）",
+        "现价85元（限首单",
+        "售价85元（待确认）",
+    ],
+)
+def test_uncertain_condition_cannot_be_manually_accepted_even_without_colons(fragment):
+    only = check(fragment, "85元")
+    assert not only["values"] and only["amounts"][0]["kind"] == "uncertain"
+    with_other = check("售价：105元；备注：" + fragment, "105元")
+    assert "价格" not in with_other["values"] and len(with_other["conflicts"]["价格"]) == 2
+
+
+@pytest.mark.parametrize(
+    "terms",
+    ["需领券后才享受", "仅会员可享", "首单专享", "下单满两件可享受", "会员专属", "仅限新用户"],
+)
+def test_prefix_also_covers_explicit_eligibility_phrases(terms):
+    limited = check(terms + "售价85元", "85元")
+    assert "价格" not in limited["values"] and limited["amounts"][0]["kind"] == "excluded"
+
+
+def test_unrelated_delivery_benefit_does_not_require_membership():
+    result = check("售价85元（满2件免邮）", "85元")
+    assert result["values"]["价格"] == "85.00"
