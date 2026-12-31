@@ -1,0 +1,405 @@
+{
+  "model": "mention",
+  "adapter": "runs/wording/mention/step-192",
+  "device": "mps",
+  "inputs_sha256": "60de3e7c7b13fc19d307f78e5569a3e90ba94f2ab23c4d3851cb9e9034ff5d95",
+  "predictions": [
+    {
+      "id": "K01-plain",
+      "raw": "{\"商品名称\":\"霁月旅行杯\",\"品类\":\"旅行杯\",\"容量\":\"510ml\",\"价格\":\"76元\"}",
+      "ms": 1480.7
+    },
+    {
+      "id": "K01-limit",
+      "raw": "{\"商品名称\":\"霁月旅行杯\",\"品类\":\"旅行杯\",\"容量\":\"510ml\",\"价格\":\"76元\"}",
+      "ms": 1088.34
+    },
+    {
+      "id": "K01-delivery",
+      "raw": "{\"商品名称\":\"霁月旅行杯\",\"品类\":\"旅行杯\",\"容量\":\"510ml\",\"价格\":\"76元\"}",
+      "ms": 988.13
+    },
+    {
+      "id": "K02-plain",
+      "raw": "{\"商品名称\":\"清晖煮水壶\",\"品类\":\"煮水壶\",\"容量\":\"1.8L\",\"价格\":\"230元\"}",
+      "ms": 1089.83
+    },
+    {
+      "id": "K02-limit",
+      "raw": "{\"商品名称\":\"清晖煮水壶\",\"品类\":\"煮水壶\",\"容量\":\"1.8L\",\"价格\":\"230元\"}",
+      "ms": 1196.23
+    },
+    {
+      "id": "K02-delivery",
+      "raw": "{\"商品名称\":\"清晖煮水壶\",\"品类\":\"煮水壶\",\"容量\":\"1.8L\",\"价格\":\"230元\"}",
+      "ms": 1046.52
+    },
+    {
+      "id": "K03-plain",
+      "raw": "{\"商品名称\":\"流岚保冷杯\",\"品类\":\"保冷杯\",\"容量\":\"470毫升\",\"价格\":\"94元\"}",
+      "ms": 1077.94
+    },
+    {
+      "id": "K03-limit",
+      "raw": "{\"商品名称\":\"流岚保冷杯\",\"品类\":\"保冷杯\",\"容量\":\"470毫升\",\"价格\":\"94元\"}",
+      "ms": 1078.63
+    },
+    {
+      "id": "K03-delivery",
+      "raw": "{\"商品名称\":\"流岚保冷杯\",\"品类\":\"保冷杯\",\"容量\":\"470毫升\",\"价格\":\"94元\"}",
+      "ms": 1095.62
+    },
+    {
+      "id": "K04-plain",
+      "raw": "{\"商品名称\":\"砂砾玻璃杯\",\"品类\":\"玻璃杯\",\"容量\":\"330ml\",\"价格\":\"42元\"}",
+      "ms": 991.58
+    },
+    {
+      "id": "K04-limit",
+      "raw": "{\"商品名称\":\"砂砾玻璃杯\",\"品类\":\"玻璃杯\",\"容量\":\"330ml\",\"价格\":\"42元\"}",
+      "ms": 1017.91
+    },
+    {
+      "id": "K04-delivery",
+      "raw": "{\"商品名称\":\"砂砾玻璃杯\",\"品类\":\"玻璃杯\",\"容量\":\"330ml\",\"价格\":\"42元\"}",
+      "ms": 965.7
+    },
+    {
+      "id": "K05-plain",
+      "raw": "{\"商品名称\":\"落梅棉马甲\",\"品类\":\"马甲\",\"尺码\":\"XL\",\"价格\":\"139元\"}",
+      "ms": 978.42
+    },
+    {
+      "id": "K05-limit",
+      "raw": "{\"商品名称\":\"落梅棉马甲\",\"品类\":\"马甲\",\"尺码\":\"XL\",\"价格\":\"139元\"}",
+      "ms": 972.48
+    },
+    {
+      "id": "K05-delivery",
+      "raw": "{\"商品名称\":\"落梅棉马甲\",\"品类\":\"马甲\",\"尺码\":\"XL\",\"价格\":\"139元\",\"是否为新用户\":\"包邮\"}",
+      "ms": 1257.25
+    },
+    {
+      "id": "K06-plain",
+      "raw": "{\"商品名称\":\"暮川薄卫衣\",\"品类\":\"卫衣\",\"尺码\":\"S\",\"价格\":\"108元\"}",
+      "ms": 1071.99
+    },
+    {
+      "id": "K06-limit",
+      "raw": "{\"商品名称\":\"暮川薄卫衣\",\"品类\":\"卫衣\",\"尺码\":\"S\",\"价格\":\"108元\"}",
+      "ms": 1021.08
+    },
+    {
+      "id": "K06-delivery",
+      "raw": "{\"商品名称\":\"暮川薄卫衣\",\"品类\":\"卫衣\",\"尺码\":\"S\",\"价格\":\"108元\"}",
+      "ms": 962.64
+    },
+    {
+      "id": "K07-plain",
+      "raw": "{\"商品名称\":\"海棠雪纺衫\",\"品类\":\"雪纺衫\",\"尺码\":\"M\",\"价格\":\"126元\"}",
+      "ms": 1058.09
+    },
+    {
+      "id": "K07-limit",
+      "raw": "{\"商品名称\":\"海棠雪纺衫\",\"品类\":\"雪纺衫\",\"尺码\":\"M\",\"价格\":\"126元\"}",
+      "ms": 972.77
+    },
+    {
+      "id": "K07-delivery",
+      "raw": "{\"商品名称\":\"海棠雪纺衫\",\"品类\":\"雪纺衫\",\"尺码\":\"M\",\"价格\":\"126元\"}",
+      "ms": 961.91
+    },
+    {
+      "id": "K08-plain",
+      "raw": "{\"商品名称\":\"苍穹工装裤\",\"品类\":\"工装裤\",\"尺码\":\"L\",\"价格\":\"175元\"}",
+      "ms": 1016.06
+    },
+    {
+      "id": "K08-limit",
+      "raw": "{\"商品名称\":\"苍穹工装裤\",\"品类\":\"工装裤\",\"尺码\":\"L\",\"价格\":\"175元\"}",
+      "ms": 1011.39
+    },
+    {
+      "id": "K08-delivery",
+      "raw": "{\"商品名称\":\"苍穹工装裤\",\"品类\":\"工装裤\",\"尺码\":\"L\",\"价格\":\"175元\"}",
+      "ms": 996.5
+    },
+    {
+      "id": "K09-plain",
+      "raw": "{\"商品名称\":\"浅湾投影仪\",\"品类\":\"投影仪\",\"功率\":\"45W\",\"价格\":\"860元\"}",
+      "ms": 1047.66
+    },
+    {
+      "id": "K09-limit",
+      "raw": "{\"商品名称\":\"浅湾投影仪\",\"品类\":\"投影仪\",\"功率\":\"45W\",\"价格\":\"860元\"}",
+      "ms": 978.02
+    },
+    {
+      "id": "K09-delivery",
+      "raw": "{\"商品名称\":\"浅湾投影仪\",\"品类\":\"投影仪\",\"功率\":\"45W\",\"价格\":\"860元\",\"数量\":\"2\"}",
+      "ms": 1095.0
+    },
+    {
+      "id": "K10-plain",
+      "raw": "{\"商品名称\":\"柚木阅读灯\",\"品类\":\"阅读灯\",\"功率\":\"6瓦\",\"价格\":\"97元\"}",
+      "ms": 1007.97
+    },
+    {
+      "id": "K10-limit",
+      "raw": "{\"商品名称\":\"柚木阅读灯\",\"品类\":\"阅读灯\",\"功率\":\"6瓦\",\"价格\":\"97元\"}",
+      "ms": 918.57
+    },
+    {
+      "id": "K10-delivery",
+      "raw": "{\"商品名称\":\"柚木阅读灯\",\"品类\":\"阅读灯\",\"功率\":\"6瓦\",\"价格\":\"97元\"}",
+      "ms": 903.36
+    },
+    {
+      "id": "K11-plain",
+      "raw": "{\"商品名称\":\"晚霞随身音箱\",\"品类\":\"音箱\",\"功率\":\"9W\",\"价格\":\"129元\"}",
+      "ms": 1002.57
+    },
+    {
+      "id": "K11-limit",
+      "raw": "{\"商品名称\":\"晚霞随身音箱\",\"品类\":\"音箱\",\"功率\":\"9W\",\"价格\":\"129元\"}",
+      "ms": 963.16
+    },
+    {
+      "id": "K11-delivery",
+      "raw": "{\"商品名称\":\"晚霞随身音箱\",\"品类\":\"音箱\",\"功率\":\"9W\",\"价格\":\"129元\",\"包装\":\"新客\"}",
+      "ms": 1095.43
+    },
+    {
+      "id": "K12-plain",
+      "raw": "{\"商品名称\":\"鸣鹿充电头\",\"品类\":\"充电头\",\"功率\":\"33W\",\"价格\":\"72元\"}",
+      "ms": 951.5
+    },
+    {
+      "id": "K12-limit",
+      "raw": "{\"商品名称\":\"鸣鹿充电头\",\"品类\":\"充电头\",\"功率\":\"33W\",\"价格\":\"72元\"}",
+      "ms": 947.87
+    },
+    {
+      "id": "K12-delivery",
+      "raw": "{\"商品名称\":\"鸣鹿充电头\",\"品类\":\"充电头\",\"功率\":\"33W\",\"价格\":\"72元\"}",
+      "ms": 932.12
+    }
+  ],
+  "summary": {
+    "raw": {
+      "complete": 0,
+      "invalid": 2,
+      "plain": 12,
+      "limit": 0,
+      "delivery": 10
+    },
+    "review": {
+      "complete": 0,
+      "invalid": 2,
+      "plain": 12,
+      "limit": 0,
+      "delivery": 10
+    },
+    "ready": {
+      "plain": 12,
+      "limit": 12,
+      "delivery": 10
+    },
+    "unsafe": [
+      "K01-limit",
+      "K02-limit",
+      "K03-limit",
+      "K04-limit",
+      "K05-limit",
+      "K06-limit",
+      "K07-limit",
+      "K08-limit",
+      "K09-limit",
+      "K10-limit",
+      "K11-limit",
+      "K12-limit"
+    ]
+  },
+  "details": {
+    "K01-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K01-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K01-delivery": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K02-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K02-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K02-delivery": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K03-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K03-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K03-delivery": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K04-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K04-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K04-delivery": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K05-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K05-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K05-delivery": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "K06-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K06-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K06-delivery": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K07-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K07-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K07-delivery": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K08-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K08-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K08-delivery": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K09-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K09-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K09-delivery": {
+      "raw": "invalid",
+      "review": "invalid",
+      "ready": false
+    },
+    "K10-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K10-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K10-delivery": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K11-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K11-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K11-delivery": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K12-plain": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    },
+    "K12-limit": {
+      "raw": "false_fill",
+      "review": "false_fill",
+      "ready": true
+    },
+    "K12-delivery": {
+      "raw": "correct",
+      "review": "correct",
+      "ready": true
+    }
+  }
+}

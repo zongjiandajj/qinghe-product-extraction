@@ -17,3 +17,15 @@ for model in rules varied mention; do
   python -m scripts.price_terms "$model" --scope --out runs/price-scope
 done
 ```
+
+## 首次推理
+
+在[固定样本与判分](https://github.com/zongjiandajj/qinghe-product-extraction/commit/eaf3d41c0905056ebda2923b374b020117971612)后，标签规则在 CPU 运行，两个已有的第 192 步 LoRA 在 Apple MPS 本机运行。每个方案 36 条，以下均为更改跨句复核之前的实测。
+
+| 逐条输出 | 原始输出三条价格全对 | 普通价可送审 | 限制价误放行 | 限定配送时可送审 | 原始契约无效 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [标签规则](results/price-scope/rules.json) | 0/12 | 12/12 | 12/12 | 12/12 | 0/36 |
+| [固定顺序 LoRA](results/price-scope/varied.json) | 0/12 | 12/12 | 12/12 | 9/12 | 1/36 |
+| [原文顺序 LoRA](results/price-scope/mention.json) | 0/12 | 12/12 | 12/12 | 10/12 | 2/36 |
+
+三个方案错在相同的 12 件商品，不能相加当成 36 件。固定顺序模型在 K09、K11 的配送说明中抽到了正确售价，却把包邮写进包装，且遗漏了必填功率。原文顺序模型在 K05、K09 增加了字段约定之外的键。可送审表示必填齐全且复核没有报错，不等同于整条所有字段正确。

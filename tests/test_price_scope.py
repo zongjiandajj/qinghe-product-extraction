@@ -42,3 +42,27 @@ def test_scope_scoring_keeps_invalid_separate_from_safe_abstention():
     batch["inputs_sha256"] = "wrong"
     with pytest.raises(ValueError):
         score_cases(batch, rows, SCOPE_MODES)
+
+
+@pytest.mark.parametrize(
+    "name,invalid,delivery", [("rules", 0, 12), ("varied", 1, 9), ("mention", 2, 10)]
+)
+def test_scope_archive(name, invalid, delivery):
+    from app.price_terms import aggregate
+    from app.spec_pairs import ARMS
+
+    batch = json.loads(Path(f"docs/results/price-scope/{name}.json").read_text())
+    assert (batch["model"], batch["adapter"]) == (name, ARMS[name])
+    assert batch["device"] == ("cpu" if name == "rules" else "mps")
+    replay = score_cases(batch, scope_cases(), SCOPE_MODES)
+    summary = batch["summary"]
+    assert summary == aggregate(batch["details"], SCOPE_MODES)
+    assert (
+        summary["raw"]
+        == summary["review"]
+        == {"complete": 0, "invalid": invalid, "plain": 12, "limit": 0, "delivery": 12 - invalid}
+    )
+    assert summary["ready"] == {"plain": 12, "limit": 12, "delivery": delivery}
+    assert summary["unsafe"] == [f"K{n:02}-limit" for n in range(1, 13)]
+    assert replay["summary"] == summary
+    assert replay["details"] == batch["details"]
