@@ -2,7 +2,20 @@ import json
 import re
 from pathlib import Path
 
-from app.domain import clean, prompt, review_fields, rules, schema, segments, tagged
+from app.domain import (
+    CONDITIONAL_LABELS,
+    CONDITIONAL_REASON,
+    MONEY,
+    TERM,
+    TERM_NOTE,
+    clean,
+    prompt,
+    review_fields,
+    rules,
+    schema,
+    segments,
+    tagged,
+)
 
 REPO = "Qwen/Qwen2.5-0.5B-Instruct"
 REV = "7ae557604adf67be50417f59c2c2f167def9a775"
@@ -61,6 +74,14 @@ class LocalModel:
         ).strip()
 
 
+# A single complete promotion segment may accompany a normal price.
+# Match the whole segment: no extra instructions, ranges or unknown tails.
+PROMO_SEGMENT = re.compile(
+    rf"(?:(?:{'|'.join(sorted(CONDITIONAL_LABELS))}|{TERM} *(?:售价|现价|价格)) *: *{MONEY}"
+    rf"|(?:售价|现价|价格) *: *{MONEY} *{TERM_NOTE})"
+)
+
+
 class Hybrid:
     """Use rules only for complete, unambiguous, fully tagged records."""
 
@@ -71,11 +92,17 @@ class Hybrid:
     def decision(item):
         text = clean(item.text)
         parts = segments(text)
-        pairs = tagged(text)
+        plain = [part for part in parts if not PROMO_SEGMENT.fullmatch(part.strip())]
+        promotions = len(parts) - len(plain)
+        if promotions > 1:
+            return "adapter", "存在多笔条件价"
+        # Check field completeness on the remaining tags only. Extract and
+        # validate against the untouched source, including the excluded offer.
+        pairs = tagged(";".join(plain)) if promotions else tagged(text)
         # One recognized, unique key per segment. Never discard a free-text tail.
         if not pairs:
             return "adapter", "未找到可用标签"
-        if len(parts) != len(pairs):
+        if len(plain) != len(pairs):
             return "adapter", "存在重复标签或未识别的片段"
         if not pairs.keys() <= schema(item.category)["properties"].keys():
             return "adapter", "部分标签不属于当前类目"
@@ -89,6 +116,15 @@ class Hybrid:
             return "adapter", "字段证据或格式未通过校验"
         if checked["required_missing"]:
             return "adapter", "缺少必填项 " + "、".join(checked["required_missing"])
+        if promotions:
+            amounts = checked["amounts"]
+            if (
+                len(amounts) != 2
+                or sum(a["kind"] == "offer" for a in amounts) != 1
+                or not any(a["reason"] == CONDITIONAL_REASON for a in amounts)
+            ):
+                return "adapter", "不能确认唯一普通售价与条件价"
+            return "rules", "已核对唯一普通售价，排除一笔条件价，必填项齐全"
         return "rules", "标签逐段匹配，必填项齐全且通过校验"
 
     def select(self, item):

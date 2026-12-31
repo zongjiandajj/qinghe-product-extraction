@@ -81,3 +81,72 @@ def test_frozen_price_terms(name, invalid, limited, paired):
     unsafe = [] if name == "rules" else [f"T{i:02}-limited" for i in (1, 3, 4, 7, 10, 12, 14)]
     assert scores["unsafe"] == unsafe
     assert scores["ready"] == dict(plain=15, limited=len(unsafe), paired=0, conflict=0)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_hybrid_routes_only_a_fully_tagged_pair_without_calling_model(reverse):
+    from app.domain import Item, review_fields
+    from app.inference import Hybrid
+
+    def forbidden(_):
+        pytest.fail("a fully tagged pair should bypass inference")
+
+    for r in cases():
+        if not r["id"].endswith("-paired"):
+            continue
+        parts = r["text"].split("；")
+        if reverse:
+            parts[-2:] = reversed(parts[-2:])
+        item = Item(category=r["category"], text="；".join(parts))
+        result = review_fields(item, Hybrid(forbidden)(item))
+        assert not result["issues"] and not result["required_missing"]
+        assert result["evidence"]["价格"]["quote"] == r["target"]
+        assert sorted(a["kind"] for a in result["amounts"]) == ["excluded", "offer"]
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "会员价：85元",
+        "领券后现价：85元",
+        "现价：85元（拼团成功）",
+        "满2件售价：85元",
+        "现价：85元（满两件）",
+    ],
+)
+def test_hybrid_gives_an_explicit_reason_for_excluding_a_promo(tail):
+    from app.domain import Item
+    from app.inference import Hybrid
+
+    item = Item(category="服饰", text="品名：星河衬衫；品类：衬衫；尺码：M；售价：99元；" + tail)
+    route, reason = Hybrid.decision(item)
+    assert route == "rules" and "条件价" in reason
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "满2件现价：85元",
+        "售价：99元；现价：85元",
+        "售价：99元；现价：85元(领券吗)",
+        "售价：99元；非会员价：85元",
+        "售价：99元；领券后现价：85元起",
+        "售价：99元；会员价：85元；拼团价：75元",
+        "售价：99元；会员价：85元；尺码：S",
+        "售价：99元；会员价：85元；备注：限周末",
+        "售价：99元；会员价：85元；待核实",
+        "售价：99元；会员价：85元（此报价有效吗）",
+        "售价：99元；会员价：85元；现价：99元",
+        "售价：99元；现价：85元（需领券）；额定功率：8W",
+        "售价：99元；会员价：85美元",
+        "售价：99元；会员价：85元/99元",
+        "售价：99元；会员价：85元；颜色：白；色号：白",
+        "售价：99元；会员价：85元；包装：待定",
+    ],
+)
+def test_conditional_routing_never_hides_an_ambiguous_segment(tail):
+    from app.domain import Item
+    from app.inference import Hybrid
+
+    item = Item(category="服饰", text="品名：星河衬衫；品类：衬衫；尺码：M；" + tail)
+    assert Hybrid.decision(item)[0] == "adapter"

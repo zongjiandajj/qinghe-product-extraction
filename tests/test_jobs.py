@@ -957,3 +957,23 @@ def test_only_a_conditional_price_blocks_manual_override_and_export(client):
     assert decision(client, replacement, fields=quotes(replacement)).is_success
     exported = client.get(f"/api/jobs/{job}/export?scope=resolved").raise_for_status().json()
     assert exported[0]["价格"] == "105.00"
+
+
+def test_hybrid_keeps_both_prices_for_review_but_exports_only_the_public_one(tmp_path):
+    from app.inference import Hybrid
+
+    payload = dict(
+        category="杯壶", text="品名：夏雨壶；品类：冷水壶；容量：900ml；满3件现价：71元；售价：96元"
+    )
+    with TestClient(create_app(tmp_path / "terms.db", Hybrid(lambda _: "{}"), "hybrid")) as c:
+        job = submit(c, [payload])
+        (row,) = wait(c, job)
+        assert row["model"] == "rules" and row["status"] == "review"
+        assert [a["quote"] for a in row["report"]["amounts"]] == ["71元", "96元"]
+        export = f"/api/jobs/{job}/export"
+        assert c.get(export).status_code == 409
+        fields = quotes(row)
+        assert decision(c, row, fields={**fields, "价格": "71元"}).status_code == 422
+        assert decision(c, row, fields=fields).is_success
+        data = c.get(export).raise_for_status().text
+        assert "96.00" in data and "71.00" not in data
