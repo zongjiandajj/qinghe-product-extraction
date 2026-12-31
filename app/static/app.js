@@ -466,6 +466,29 @@ function changeSummary(changes) {
   return changes.map((d) => d.field + "　" + (d.before ?? "未填写") + " → " +
     (d.after ?? "清空")).join("\n");
 }
+function nameBoundary(form, split) {
+  const panel = $("name-boundary");
+  panel.hidden = !split;
+  panel.replaceChildren();
+  form.confirmedName = null;
+  if (!split) return;
+  panel.innerHTML = `<b>核对品牌与商品名称</b>
+    <p>“${esc(split.原文)}”中没有独立的品牌依据。请向供应商核实，或保留完整名称并清空品牌。</p>
+    <label><input type="checkbox" id="name-verified">
+      <span>已核实品牌“${esc(split.品牌)}”，商品名称“${esc(split.商品名称)}”</span></label>
+    <button type="button" id="name-merge">保留完整名称并清空品牌</button>`;
+  $("name-verified").onchange = e => { form.confirmedName = e.target.checked ? split : null; };
+  const merge = $("name-merge");
+  merge.disabled = split.原文.length > form.elements["商品名称"].maxLength;
+  merge.onclick = () => {
+    const name = form.elements["商品名称"];
+    name.value = split.原文;
+    form.elements["品牌"].value = "";
+    name.dispatchEvent(new Event("input", {bubbles:true}));
+    name.focus();
+    toast("已修改草稿，请重新校验");
+  };
+}
 function reviewTools(row, form, original, keys) {
   const note = $("draft-state");
   const preview = $("preview-result");
@@ -476,6 +499,7 @@ function reviewTools(row, form, original, keys) {
   function update() {
     revision++;
     const draft = draftFor(row);
+    nameBoundary(form, draft ? null : original?.name_boundary);
     note.hidden = !draft;
     $("discard").hidden = !draft;
     preview.hidden = true;
@@ -504,11 +528,16 @@ function reviewTools(row, form, original, keys) {
     });
     if (!form.isConnected || start !== revision) return;
     const checked = result.report;
+    nameBoundary(form, checked.name_boundary);
     const problems = [...checked.issues];
     if (checked.required_missing.length)
       problems.push("缺少必填项 · " + checked.required_missing.join("、"));
     notice.className = "notice " + (result.approvable ? "ok" : "warn");
     notice.textContent = result.approvable ? "校验通过，请核对后确认入库。" : problems.join(" · ");
+    if (result.approvable && checked.name_boundary) {
+      notice.textContent = "字段校验通过，入库前请确认品牌与商品名称。";
+      notice.className = "notice warn";
+    }
     preview.textContent = (changeSummary(result.changes) || "未修改抽取结果") +
       "\n校验保留　" + (Object.entries(checked.values).map(([k,v]) => k + " " + v).join("、") || "无");
     preview.hidden = false;
@@ -745,6 +774,7 @@ function render() {
             " " +
             (a.detail.engine === "hybrid" ? "分流至" + names[a.detail.model] + "　" : "") +
             (a.detail.note || a.detail.error || aliasNote(a.detail.aliases)) +
+            (a.detail.confirmed_name ? "\n已确认品牌与名称　" + a.detail.confirmed_name.品牌 + " / " + a.detail.confirmed_name.商品名称 : "") +
             (a.detail.changes?.length ? "\n" + changeSummary(a.detail.changes) : ""),
         )
         .join("\n");
@@ -807,6 +837,7 @@ function render() {
     (editable ? '<div class="row review-tools"><button id="preview-item">校验草稿</button>' +
       '<button id="discard" class="text" hidden>恢复抽取值</button>' +
       '<small id="draft-state" hidden>仅此页面暂存，刷新后丢失</small></div>' +
+      '<section id="name-boundary" hidden></section>' +
       '<pre id="preview-result" aria-live="polite" hidden></pre>' : "") +
     '<form id="check"><div class="fields">' +
     fields +
@@ -835,6 +866,11 @@ function render() {
   const decide = async (action, note = "") => {
     if (form.dataset.busy) return;
     const fields = action === "approve" ? edits(form) : {};
+    if (action === "approve" && !$("name-boundary").hidden && !form.confirmedName) {
+      $("name-verified").focus();
+      toast("请核实品牌与商品名称，或保留完整名称");
+      return;
+    }
     const visit = nonce;
     form.dataset.busy = "1";
     const controls = form.closest("#review").querySelectorAll("input,button");
@@ -844,6 +880,7 @@ function render() {
       data = await api("items/" + r.id + "/decision", {
         action,
         fields,
+        confirmed_name: action === "approve" ? form.confirmedName : null,
         version: r.version,
         note,
       });

@@ -54,6 +54,7 @@ class Correction(BaseModel):
 
 
 class Decision(Preview):
+    confirmed_name: dict[str, str] | None = Field(default=None, max_length=3)
     action: Literal["approve", "reject", "retry"]
     note: str = Field(default="", max_length=300)
 

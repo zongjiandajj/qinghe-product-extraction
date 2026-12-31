@@ -577,6 +577,18 @@ def packaging_issue(value):
     return ""
 
 
+def name_boundary(text, evidence):
+    """A literal prefix alone does not establish a separate brand."""
+    brand = evidence.get("品牌", {}).get("quote")
+    name = evidence.get("商品名称", {}).get("quote")
+    if not brand or not name:
+        return None
+    combined = name if name.startswith(brand) else brand + name
+    if combined not in text or brand in text.replace(combined, " "):
+        return None
+    return {"品牌": brand, "商品名称": name, "原文": combined}
+
+
 def review_fields(item, raw):
     report = inspect(item, raw)
     # An exact substring is insufficient: shipping is not physical packaging.
@@ -601,6 +613,8 @@ def review_fields(item, raw):
             report["required_missing"].append("尺码")
         else:
             span.update(start=start, end=start + len(quote))
+    if split := name_boundary(clean(item.text), report["evidence"]):
+        report["name_boundary"] = split
     return report
 
 

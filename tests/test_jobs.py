@@ -1016,3 +1016,45 @@ def test_packaging_measure_is_not_exportable_even_when_found_in_text(client):
     assert decision(client, row, fields=wrong).status_code == 422
     assert decision(client, row, fields={**fields, "包装": "吸塑盒"}).is_success
     assert client.get(f"/api/jobs/{job}/export").json()[0]["包装"] == "吸塑盒"
+
+
+@pytest.mark.parametrize("name", ["小音箱", "澜尾小音箱"])
+def test_brand_needs_explicit_boundary_check_and_record(client, name):
+    item = dict(category="数码", text="澜尾小音箱，品类是音箱，功率12W，售价156元")
+    job = submit(client, [item])
+    (row,) = wait(client, job)
+    fields = dict(商品名称=name, 品牌="澜尾", 品类="音箱", 功率="12W", 价格="156元")
+    boundary = preview(client, row, fields).json()["report"]["name_boundary"]
+    assert boundary == dict(品牌="澜尾", 商品名称=name, 原文="澜尾小音箱")
+    assert decision(client, row, fields=fields).status_code == 422
+    for wrong in [True, {}, {**boundary, "品牌": "无"}, {**boundary, "商品名称": "音箱"}]:
+        assert decision(client, row, fields=fields, confirmed_name=wrong).status_code == 422
+    assert client.get(f"/api/jobs/{job}/export").status_code == 409
+    assert decision(client, row, fields=fields, confirmed_name=boundary).is_success
+    events = client.get(f"/api/items/{row['id']}/events").json()
+    assert events[-1]["detail"]["confirmed_name"] == boundary
+    assert client.get(f"/api/jobs/{job}/export").json()[0]["品牌"] == "澜尾"
+    assert client.get(f"/api/jobs/{job}/evidence").is_success
+
+
+def test_brand_merge_discards_previous_confirmation(client):
+    item = dict(category="数码", text="澜尾小音箱，品类是音箱，功率12W，售价156元")
+    job = submit(client, [item])
+    (row,) = wait(client, job)
+    fields = dict(商品名称="小音箱", 品牌="澜尾", 品类="音箱", 功率="12W", 价格="156元")
+    old = preview(client, row, fields).json()["report"]["name_boundary"]
+    fields.pop("品牌")
+    fields["商品名称"] = "澜尾小音箱"
+    assert "name_boundary" not in preview(client, row, fields).json()["report"]
+    assert decision(client, row, fields=fields, confirmed_name=old).status_code == 422
+    assert decision(client, row, fields=fields).is_success
+    assert "品牌" not in client.get(f"/api/jobs/{job}/export").json()[0]
+
+
+def test_independent_brand_evidence_needs_no_extra_confirmation(client):
+    item = dict(
+        category="数码", text="品牌：澜尾；商品名称：澜尾小音箱；品类：音箱；功率：12W；售价：156元"
+    )
+    (row,) = wait(client, submit(client, [item]))
+    assert "name_boundary" not in row["report"]
+    assert decision(client, row, fields=quotes(row)).is_success

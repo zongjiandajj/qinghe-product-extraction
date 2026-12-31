@@ -40,3 +40,7 @@ for arm in rules varied mention; do
   HF_HUB_OFFLINE=1 python -m scripts.packing "$arm" --out "$out"
 done
 ```
+
+## 复核 P11 的品牌分界
+
+[品牌确认流程](api.md#品牌与商品名连写)会在入库前要求复核员处理这四条连写名称。保留模型提取的拆分必须显式确认，也可保留完整名称并清空品牌。上表仍按复核候选与标注判分，未将人工判断计作模型提分。

@@ -467,7 +467,7 @@ class Store:
                 raise Conflict("记录已更新，请刷新")
         return review_report(row, fields)
 
-    def decide(self, item, version, action, fields, note):
+    def decide(self, item, version, action, fields, note, confirmed_name=None):
         with self.connect(True) as db:
             row = require(db.execute("SELECT * FROM items WHERE id=?", (item,)).fetchone())
             if row["version"] != version:
@@ -499,6 +499,11 @@ class Store:
                             "请核对原文和必填项 · "
                             + "、".join(checked["issues"] + checked["required_missing"])
                         )
+                    split = checked.get("name_boundary")
+                    if split != confirmed_name:
+                        raise ValueError("请校验草稿并重新确认品牌与商品名称的分界")
+                    if split:
+                        detail["confirmed_name"] = split
                     db.execute(
                         "INSERT INTO catalog VALUES(?,?,?)",
                         (item, dump(checked), time.time()),

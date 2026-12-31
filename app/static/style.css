@@ -900,3 +900,9 @@ th {
   .pack-grid article { padding:10px; }
   #packing-panel select { width:100%; }
 }
+
+#name-boundary { margin:14px 0; background:#fff6e1; color:#694217; padding:15px; border-radius:12px; overflow-wrap:anywhere; }
+#name-boundary p { color:inherit; margin:6px 0; }
+#name-boundary label { display:flex; align-items:flex-start; gap:8px; margin:12px 0; cursor:pointer; }
+#name-verified { width:18px; height:18px; margin:2px 0; flex:none; accent-color:var(--green); }
+#name-merge { max-width:100%; white-space:normal; }
