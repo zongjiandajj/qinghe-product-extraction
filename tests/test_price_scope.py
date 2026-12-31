@@ -1,0 +1,44 @@
+import json
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from app.distractions import fingerprint
+from app.price_terms import score_cases
+from scripts.price_terms import SCOPE_MODES, scope_cases
+
+
+def test_scope_only_changes_the_sentence_after_the_offer():
+    rows = scope_cases()
+    assert len(rows) == len({r["id"] for r in rows}) == len({r["text"] for r in rows}) == 36
+    assert Counter(r["category"] for r in rows) == {"杯壶": 12, "数码": 12, "服饰": 12}
+    previous = [p.read_text() for p in Path("data").glob("*.jsonl") if p.stem != "price_scope"]
+    for i in range(0, 36, 3):
+        plain, limit, delivery = rows[i : i + 3]
+        name = plain["text"].split("；")[0].split("：")[1]
+        assert not any(name in s for s in previous)
+        assert limit["target"] is None
+        assert delivery["target"] == plain["target"]
+        assert plain["text"].endswith("售价：" + plain["target"])
+        for r in (limit, delivery):
+            assert r["text"].startswith(plain["text"])
+            assert r["text"][len(plain["text"])] in "；。\n"
+
+
+def test_scope_scoring_keeps_invalid_separate_from_safe_abstention():
+    rows = scope_cases()
+    preds = [
+        {"id": r["id"], "raw": json.dumps({"价格": r["target"]} if r["target"] else {})}
+        for r in rows
+    ]
+    batch = {"predictions": preds[::-1], "inputs_sha256": fingerprint(rows)}
+    first = score_cases(batch, rows, SCOPE_MODES)
+    assert first["summary"]["raw"]["complete"] == 12
+    preds[1]["raw"] = '{"价格":"76元","价格":"76元"}'
+    second = score_cases(batch, rows, SCOPE_MODES)
+    assert second["summary"]["raw"]["complete"] == 11
+    assert second["summary"]["raw"]["invalid"] == 1
+    batch["inputs_sha256"] = "wrong"
+    with pytest.raises(ValueError):
+        score_cases(batch, rows, SCOPE_MODES)

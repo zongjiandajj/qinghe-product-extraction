@@ -35,7 +35,10 @@ def cases():
 
 
 def summarize(batch):
-    rows = cases()
+    return score_cases(batch, cases(), MODES)
+
+
+def score_cases(batch, rows, modes):
     raw = {p["id"]: p["raw"] for p in batch["predictions"]}
     if (
         len(raw) != len(batch["predictions"])
@@ -53,25 +56,25 @@ def summarize(batch):
         except ValueError:
             ready = False
         details[key] = dict(**scores, ready=ready)
-    return dict(summary=aggregate(details), details=details)
+    return dict(summary=aggregate(details, modes), details=details)
 
 
-def aggregate(details):
+def aggregate(details, modes=MODES):
     groups = sorted({k.split("-")[0] for k in details})
     summary = {}
     for stage in ("raw", "review"):
         summary[stage] = dict(
             complete=sum(
-                all(details[f"{g}-{mode}"][stage] == "correct" for mode in MODES) for g in groups
+                all(details[f"{g}-{mode}"][stage] == "correct" for mode in modes) for g in groups
             ),
             invalid=sum(v[stage] == "invalid" for v in details.values()),
             **{
                 mode: sum(details[f"{g}-{mode}"][stage] == "correct" for g in groups)
-                for mode in MODES
+                for mode in modes
             },
         )
     summary["ready"] = {
-        mode: sum(details[f"{g}-{mode}"]["ready"] for g in groups) for mode in MODES
+        mode: sum(details[f"{g}-{mode}"]["ready"] for g in groups) for mode in modes
     }
     summary["unsafe"] = [k for k, v in details.items() if v["ready"] and v["review"] != "correct"]
     return summary
