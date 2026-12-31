@@ -9,7 +9,16 @@ from itertools import groupby
 from pathlib import Path
 from uuid import uuid4
 
-from app.domain import REQUIRED, Item, clean, normalize, parse, review_candidates, review_fields
+from app.domain import (
+    REQUIRED,
+    Item,
+    clean,
+    name_boundary,
+    normalize,
+    parse,
+    review_candidates,
+    review_fields,
+)
 from app.inference import Hybrid
 
 DDL = """
@@ -107,13 +116,19 @@ def checked_approval(row, evidence):
         detail = parse(row["detail"])
         fields = detail["fields"]
         changes = detail.get("changes")
+        saved = parse(row["record"]).get("name_boundary")
+        confirmed = detail.get("confirmed_name")
+        if saved != confirmed or (
+            saved is not None and saved != name_boundary(clean(row["text"]), evidence)
+        ):
+            raise Conflict("品牌与商品名称的确认记录不一致")
         if (
             row["decision"] == "approve"
             and {k: clean(v) for k, v in fields.items()}
             == {k: v["quote"] for k, v in evidence.items()}
             and (changes is None or changes == review_changes(row["report"], fields))
         ):
-            return changes
+            return changes, confirmed
     except (ValueError, TypeError, AttributeError, KeyError):
         pass
     raise Conflict("复核记录与候选或入库证据不符，请核实")
@@ -433,7 +448,7 @@ class Store:
                 )
             source = clean(final["text"])
             values, evidence = checked_record(final["record"], final["category"], source)
-            changes = checked_approval(final, evidence)
+            changes, confirmed = checked_approval(final, evidence)
             items.append(
                 dict(
                     original=original,
@@ -446,11 +461,13 @@ class Store:
                     values=values,
                     revisions=revisions,
                     changes=changes,
+                    **({"confirmed_name": confirmed} if confirmed else {}),
                 )
             )
         if not items:
             raise Conflict("没有可导出的入库证据")
-        return dict(version=1, job=job, items=items)
+        version = 2 if any("confirmed_name" in item for item in items) else 1
+        return dict(version=version, job=job, items=items)
 
     def history(self, item):
         with self.connect() as db:

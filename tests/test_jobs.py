@@ -1058,3 +1058,56 @@ def test_independent_brand_evidence_needs_no_extra_confirmation(client):
     (row,) = wait(client, submit(client, [item]))
     assert "name_boundary" not in row["report"]
     assert decision(client, row, fields=quotes(row)).is_success
+
+
+@pytest.mark.parametrize("fault", ["removed", "renamed", "version", "unconfirmed", "extra"])
+def test_name_confirmation_is_checked_against_original_evidence(client, fault):
+    from scripts.check_evidence import verify
+
+    item = dict(category="数码", text="澜尾小音箱；品类：音箱；功率：12W；售价：156元")
+    job = submit(client, [item, examples[0]])
+    a, b = wait(client, job)
+    fields = {**quotes(a), "品牌": "澜尾", "商品名称": "小音箱"}
+    proof = preview(client, a, fields).json()["report"]["name_boundary"]
+    assert decision(client, a, fields=fields, confirmed_name=proof).is_success
+    assert decision(client, b, fields=quotes(b)).is_success
+    bundle = client.get(f"/api/jobs/{job}/evidence").raise_for_status().json()
+    products = client.get(f"/api/jobs/{job}/export").raise_for_status().json()
+    assert bundle["version"] == 2 and bundle["items"][0]["confirmed_name"] == proof
+    assert "2 件商品" in verify(products, bundle)
+    if fault == "removed":
+        del bundle["items"][0]["confirmed_name"]
+    elif fault == "renamed":
+        bundle["items"][0]["confirmed_name"]["品牌"] = "别的"
+    elif fault == "extra":
+        bundle["items"][1]["confirmed_name"] = proof
+    elif fault == "unconfirmed":
+        bundle["version"] = 1
+        del bundle["items"][0]["confirmed_name"]
+    else:
+        bundle["version"] = 1
+    with pytest.raises(ValueError, match="品牌"):
+        verify(products, bundle)
+
+
+@pytest.mark.parametrize("table", ["catalog", "events"])
+def test_export_rechecks_name_confirmation_at_both_sources(tmp_path, table):
+    store = Store(tmp_path / "boundary.db")
+    store.start()
+    item = Item(category="数码", text="澜尾小音箱；品类：音箱；功率：12W；售价：156元")
+    job = store.submit([item], "boundary")
+    store.process(rules, "rules")
+    (row,) = store.get(job)["items"]
+    fields = {**quotes(row), "品牌": "澜尾", "商品名称": "小音箱"}
+    proof = store.preview(row["id"], row["version"], fields)["report"]["name_boundary"]
+    store.decide(row["id"], row["version"], "approve", fields, "", confirmed_name=proof)
+    assert store.evidence_bundle(job)["version"] == 2
+    with store.connect(True) as db:
+        if table == "catalog":
+            db.execute("UPDATE catalog SET record=json_remove(record,'$.name_boundary')")
+        else:
+            db.execute(
+                "UPDATE events SET detail=json_remove(detail,'$.confirmed_name') WHERE kind='approve'"
+            )
+    with pytest.raises(Conflict, match="品牌"):
+        store.evidence_bundle(job)

@@ -42,7 +42,7 @@ def check_edits(row, prefix):
 
 
 def _verify(products, bundle):
-    if type(bundle["version"]) is not int or bundle["version"] != 1:
+    if type(bundle["version"]) is not int or bundle["version"] not in (1, 2):
         raise ValueError("不支持的证据版本")
     items = bundle["items"]
     if not (
@@ -51,6 +51,10 @@ def _verify(products, bundle):
         and 0 < len(products) == len(items) <= 50
     ):
         raise ValueError("商品数量不匹配或超出单批上限")
+    with_names = bundle["version"] == 2
+    if any("confirmed_name" in row for row in items) != with_names:
+        raise ValueError("品牌确认记录与证据版本不符")
+    legacy = 0
     direct = all("原条目" not in product for product in products)
     if direct and any(row["revisions"] for row in items):
         raise ValueError("含补交的批次请使用整批导出文件")
@@ -104,9 +108,19 @@ def _verify(products, bundle):
             or result["values"] != row["values"]
         ):
             raise ValueError(prefix + "的证据与当前规则复算结果不一致")
+        split = result.get("name_boundary")
+        if "confirmed_name" in row:
+            if not split or row["confirmed_name"] != split:
+                raise ValueError(prefix + "的品牌确认与原文不符")
+        elif split:
+            # A historical record can predate explicit confirmation. Never
+            # infer a human decision from the presence of a brand field.
+            legacy += 1
         check_edits(row, prefix)
         checked += len(fields)
         revisions += len(chain) - 1
+    if legacy:
+        raise ValueError(f"{legacy} 件商品缺少品牌与名称分界确认，请人工核实")
     return f"通过 · {len(items)} 件商品，{revisions} 次补交，{checked} 处字段证据"
 
 
