@@ -578,10 +578,11 @@ function amountPanel(report) {
   if (!report?.amounts?.length) return "";
   const labels = { offer:"候选", excluded:"排除", uncertain:"待核实" };
   return `<details id="amount-check"><summary>核对金额 · ${report.amounts.length} 处</summary>
-    <p>点击定位金额。候选仍需通过冲突和字段校验，点击不会修改售价。</p>
+    <p>点击定位金额和关联条件。候选仍需通过冲突和字段校验，点击不会修改售价。</p>
     ${report.amounts.map((note,i) =>
       `<button type="button" data-amount="${i}" aria-pressed="false">
         <span>${esc(note.label)} · <b>${esc(note.quote)}</b></span>
+        ${note.condition ? `<span>后文 · ${esc(note.condition.quote)}</span>` : ""}
         <small class="${note.kind}">${labels[note.kind]} · ${esc(note.reason)}</small>
       </button>`
     ).join("")}
@@ -619,6 +620,7 @@ function highlight(r, focus, note = null) {
       entries.map((span) => [key, span, true]),
     ),
   ].sort((a, b) => a[1].start - b[1].start);
+  if (note?.condition) spans.push(["价格", note.condition, true]);
   let last = 0,
     html = "";
   for (const [k, v, conflict] of spans) {

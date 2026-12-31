@@ -64,5 +64,14 @@ def test_scope_archive(name, invalid, delivery):
     )
     assert summary["ready"] == {"plain": 12, "limit": 12, "delivery": delivery}
     assert summary["unsafe"] == [f"K{n:02}-limit" for n in range(1, 13)]
-    assert replay["summary"] == summary
-    assert replay["details"] == batch["details"]
+    rescored = replay["summary"]
+    assert rescored["raw"] == summary["raw"]
+    assert rescored["ready"] == {**summary["ready"], "limit": 0}
+    assert rescored["review"] == {**summary["review"], "limit": 12, "complete": 12 - invalid}
+    assert rescored["unsafe"] == []
+    for key, result in replay["details"].items():
+        original = batch["details"][key]
+        if key.endswith("-limit"):
+            assert result == {**original, "review": "correct", "ready": False}
+        else:
+            assert result == original

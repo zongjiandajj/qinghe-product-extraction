@@ -497,6 +497,30 @@ def exercise(port, shots):
         click("校验草稿")
         expect(page.locator("#review .notice")).to_contain_text("请补充普通单件售价")
         expect(page.locator("#export")).to_be_disabled()
+        click("＋ 新建任务")
+        page.select_option("#category", "杯壶")
+        page.fill(
+            "#input",
+            "商品名称：霁月旅行杯；品类：旅行杯；容量：510ml；🎁售价：７６元。此价仅限会员",
+        )
+        click("开始抽取 →")
+        expect(page.locator("#review .notice")).to_contain_text("普通单件售价", timeout=90000)
+        page.locator("#amount-check summary").click()
+        page.locator("#amount-check button").first.click()
+        expect(page.locator("#amount-check")).to_contain_text("此价仅限会员")
+        expect(page.locator("#quote mark")).to_have_text(["76元", "此价仅限会员"])
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 920})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if shots and width == 1440:
+                page.locator("#quote").scroll_into_view_if_needed()
+                page.screenshot(path=shots / "price-scope.png")
+        page.locator("#amount-check button").first.click()
+        expect(page.locator("#quote")).to_contain_text("🎁售价:76元。此价仅限会员")
+        page.locator('[name="价格"]').fill("76元")
+        click("校验草稿")
+        expect(page.locator("#review .notice")).to_contain_text("普通单件售价")
+        expect(page.locator("#export")).to_be_disabled()
         page.set_viewport_size({"width": 390, "height": 844})
         click("＋ 新建任务")
         page.select_option("#category", "杯壶")

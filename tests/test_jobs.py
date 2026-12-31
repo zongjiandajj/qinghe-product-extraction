@@ -939,9 +939,12 @@ def test_server_cross_checks_approval_against_saved_candidate_and_catalog(tmp_pa
         store.evidence_bundle(job)
 
 
-def test_only_a_conditional_price_blocks_manual_override_and_export(client):
+@pytest.mark.parametrize(
+    "offer", ["🎁满2件现价：85元", "🎁现价：85元。此价仅限会员", "现价：85元；拼团成功才享此价"]
+)
+def test_only_a_conditional_price_blocks_manual_override_and_export(client, offer):
     base = "商品名称：竹影壶；品类：水壶；容量：560ml"
-    source = base + "；🎁满2件现价：85元"
+    source = base + "；" + offer
     job = submit(client, [dict(category="杯壶", text=source)])
     (row,) = wait(client, job)
     fields = {**quotes(row), "价格": "85元"}

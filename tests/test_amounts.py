@@ -229,3 +229,65 @@ def test_prefix_also_covers_explicit_eligibility_phrases(terms):
 def test_unrelated_delivery_benefit_does_not_require_membership():
     result = check("售价85元（满2件免邮）", "85元")
     assert result["values"]["价格"] == "85.00"
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "此价仅限会员",
+        "此价需购买2件以上",
+        "需要买满3件才享此价",
+        "该价格为新客专享",
+        "领券后才是这个价格",
+        "拼团成功才享此价",
+    ],
+)
+@pytest.mark.parametrize("gap", ["。", "；", "\n", "，"])
+def test_explicit_condition_applies_to_immediately_preceding_amount(note, gap):
+    text = "🎁售价：85元" + gap + note
+    report = check(text, "85元")
+    assert "价格" not in report["values"]
+    (blocked,) = report["amounts"]
+    assert blocked["kind"] == "excluded" and blocked["condition"]["quote"] == note
+    span = blocked["condition"]
+    assert clean(text)[span["start"] : span["end"]] == note
+    assert any("普通单件售价" in issue for issue in report["issues"])
+
+
+@pytest.mark.parametrize(
+    "tail", ["此价是否需领券", "此价仅限会员吗？", "须成团才享此价？", "此价仅限会员或普通顾客"]
+)
+def test_unclear_price_scope_does_not_allow_manual_override(tail):
+    report = check("售价：85元。" + tail + "；售价：105元", "105元")
+    assert "价格" not in report["values"] and "价格" in report["conflicts"]
+    assert report["amounts"][0]["kind"] == "uncertain"
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "此价不限会员",
+        "会员免邮",
+        "新客专享包邮",
+        "满3件赠送杯套",
+        "会员价：70元",
+        "此价格无需领券",
+        "会员专享客服",
+        "该价格不需要领券",
+        "原价：125元。此价仅限会员",
+    ],
+)
+def test_other_benefits_or_negation_preserve_the_public_price(other):
+    report = check("售价：85元。" + other, "85元")
+    assert report["values"]["价格"] == "85.00" and not report["issues"]
+
+
+def test_two_price_labels_with_scoped_note_use_the_right_occurrence():
+    from app.domain import rules
+
+    for prefix, suffix in [("", "；现价：105元"), ("现价：105元；", "")]:
+        text = prefix + "售价：85元。以上价格仅限会员" + suffix
+        item = Item(category="服饰", text=text)
+        assert json.loads(rules(item))["价格"] == "105元"
+        assert check(text, "105元")["values"]["价格"] == "105.00"
+        assert "价格" not in check(text, "85元")["values"]

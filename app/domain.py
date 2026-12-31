@@ -97,6 +97,29 @@ FOREIGN_OR_RATE = re.compile(
 )
 
 
+# A scope note needs both an explicit reference to the price and a restriction.
+# “会员免邮” alone describes delivery, not the preceding amount.
+PRICE_REF = r"(?:此|本|该|这个|以上|上述)价(?:格)?"
+PRICE_LINK = rf"(?:需要|需|须)?{TERM}(?:可享受?|才享受?|才是)"
+SCOPE_START = re.compile(
+    rf"[ ]*[,;。|\n][ ,;。|\n]*(?P<note>(?:{PRICE_REF} *(?:是否|是不是)?(?:为|需要|需|须)? *{TERM}(?:可享受?)?"
+    rf"|{PRICE_LINK} *{PRICE_REF}))"
+)
+SCOPE_END = re.compile(r"[ ]*(?:$|[,;。|!\n])")
+
+
+def next_price_note(tail):
+    match = SCOPE_START.match(tail)
+    if not match:
+        return None
+    uncertain = (
+        not SCOPE_END.match(tail, match.end())
+        or "是否" in match["note"]
+        or "是不是" in match["note"]
+    )
+    return match, uncertain
+
+
 def clean(text):
     return re.sub(
         r"[ \t]+",
@@ -155,7 +178,8 @@ def segments(text):
 
 def tagged(text):
     pairs = {}
-    for part in segments(text):
+    parts = segments(text)
+    for index, part in enumerate(parts):
         pair = re.fullmatch(r"\s*([^:]{1,12}?)\s*:\s*(.+?)\s*", part)
         if pair:
             key, val = pair.groups()
@@ -164,6 +188,13 @@ def tagged(text):
                 CANCELLED_LABEL.fullmatch(val) or CONDITIONAL_VALUE.fullmatch(val)
             ):
                 continue
+            if key == "价格" and (money := re.match(MONEY, val)):
+                rest = val[money.end() :]
+                if not rest and index + 1 < len(parts):
+                    rest = ";" + parts[index + 1]
+                scope = next_price_note(rest)
+                if scope and not scope[1]:
+                    continue
             if val not in UNKNOWN:
                 pairs.setdefault(key, []).append(val)
     return pairs
@@ -233,6 +264,7 @@ def sale_evidence(text):
         elif interval:
             end += interval.end()
         span = dict(quote=text[start:end], start=start, end=end)
+        condition = {}
         kind = "excluded"
         if label in EXCLUDED_LABELS:
             reason = EXCLUDED_LABELS[label]
@@ -250,6 +282,24 @@ def sale_evidence(text):
         elif PENDING_PRICE.match(tail) or UNCLEAR_NOTE.match(tail):
             uncertain.append(span)
             kind, reason = "uncertain", PENDING_REASON
+        elif scoped := next_price_note(tail):
+            note, ambiguous = scoped
+            stop = note.end("note")
+            if ambiguous:
+                extra = re.match(r"[^,;。|!\n]*", tail[stop:])
+                stop += len(extra[0].rstrip())
+            condition = {
+                "condition": {
+                    "start": end + note.start("note"),
+                    "end": end + stop,
+                    "quote": tail[note.start("note") : stop],
+                }
+            }
+            if ambiguous:
+                uncertain.append(span)
+                kind, reason = "uncertain", PENDING_REASON
+            else:
+                reason = CONDITIONAL_REASON
         elif foreign:
             reason = "外币或折扣比例"
         elif interval or match["qualifier"]:
@@ -267,7 +317,7 @@ def sale_evidence(text):
             else:
                 offers.append(span)
                 kind, reason = "offer", "明确人民币报价"
-        notes.append(dict(span, label=label, kind=kind, reason=reason))
+        notes.append(dict(span, label=label, kind=kind, reason=reason, **condition))
     return offers, uncertain, notes
 
 
