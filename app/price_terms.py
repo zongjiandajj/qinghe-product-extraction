@@ -75,3 +75,65 @@ def aggregate(details):
     }
     summary["unsafe"] = [k for k, v in details.items() if v["ready"] and v["review"] != "correct"]
     return summary
+
+
+def report(folder):
+    """Re-grade frozen outputs and simulate routing without loading a model."""
+    from app.domain import rules
+    from app.inference import Hybrid
+    from app.spec_pairs import ARMS
+
+    rows = cases()
+    routes = {}
+    overrides = {}
+    for row in rows:
+        item = Item(category=row["category"], text=row["text"])
+        route, reason = Hybrid.decision(item)
+        routes[row["id"]] = {"route": route, "reason": reason}
+        if route == "rules":
+            overrides[row["id"]] = rules(item)
+
+    arms = {}
+    for name, adapter in ARMS.items():
+        try:
+            batch = json.loads((folder / f"{name}.json").read_text())
+            if (batch["model"], batch["adapter"], batch["device"]) != (
+                name,
+                adapter,
+                "mps" if adapter else "cpu",
+            ):
+                raise ValueError("归档模型不匹配")
+            old = batch["details"]
+            output = {p["id"]: p["raw"] for p in batch["predictions"]}
+            if not all(isinstance(v, str) for v in output.values()):
+                raise ValueError("原始输出不完整")
+            current = summarize(batch)
+            if (
+                old.keys() != current["details"].keys()
+                or any(
+                    old[key]["raw"] != current["details"][key]["raw"]
+                    or type(old[key]["ready"]) is not bool
+                    or old[key]["review"]
+                    not in {"correct", "invalid", "miss", "false_fill", "wrong"}
+                    for key in old
+                )
+                or aggregate(old) != batch["summary"]
+            ):
+                raise ValueError("归档判分不一致")
+            arm = {
+                "output": output,
+                "archive": {"summary": batch["summary"], "details": old},
+                "current": current,
+            }
+            if adapter:
+                simulated = output | overrides
+                arm["hybrid"] = summarize(
+                    {
+                        "predictions": [{"id": k, "raw": v} for k, v in simulated.items()],
+                        "inputs_sha256": batch["inputs_sha256"],
+                    }
+                )
+            arms[name] = arm
+        except (OSError, KeyError, AttributeError, TypeError, json.JSONDecodeError) as exc:
+            raise ValueError("条件价归档缺失或不完整") from exc
+    return {"rows": rows, "arms": arms, "routes": routes, "overrides": overrides}

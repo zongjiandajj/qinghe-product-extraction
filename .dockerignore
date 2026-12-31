@@ -17,3 +17,6 @@
 
 !data/quote_order.jsonl
 !docs/results/quote-order/*.json
+
+!data/price_terms.jsonl
+!docs/results/price-terms/*.json

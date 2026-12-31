@@ -214,3 +214,7 @@ python -m scripts.check_evidence products.json evidence.json
 ### 报价顺序
 
 `GET /api/quote-order` 返回 [36 条合成输入](quote-order.md)（`rows`）与四组结果（`arms`）。`rules`、`varied`、`mention` 保留归档时的复核结论，核对输入指纹、模型标识、原始判分并重计汇总。`current` 现场运行标签规则和复核。各组的 `output`、`details` 按输入编号关联，`summary` 分开统计原始和复核结果。此接口不访问商品库或模型。
+
+### 条件价回放
+
+`GET /api/price-terms` 返回 60 条合成输入（`rows`）、按编号关联的分流原因（`routes`）、当前规则替代输出（`overrides`）和三组原始输出（`arms`）。每组都有历史判定 `archive` 与当前复核 `current`。两组 LoRA 额外给出混合分流回放 `hybrid`，只有路由到规则的记录才换输出。每份判定均有 `details` 和 `summary`，`ready` 仅代表不缺必填项且复核无问题。归档缺失、输入指纹不符、模型标识或判分不一致返回 422。接口不加载模型、不创建商品任务。[计分说明](price-terms.md)

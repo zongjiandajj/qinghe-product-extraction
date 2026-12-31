@@ -359,6 +359,36 @@ def exercise(port, shots):
         values = json.loads(quote_data.value.path().read_text())
         assert len(values["rows"]) == 36
         page.set_viewport_size({"width": 320, "height": 844})
+        click("条件价 · 15 组")
+        expect(page.locator("#terms-id option")).to_have_count(15)
+        expect(page.locator("#terms-cases article")).to_have_count(4)
+        limited = page.locator('#terms-cases [data-side="limited"]')
+        paired = page.locator('#terms-cases [data-side="paired"]')
+        expect(limited.locator(".terms-stages b")).to_have_text(["误放行", "拦截", "拦截"])
+        expect(paired.locator(".terms-stages b")).to_have_text(["拦截", "拦截", "可送审"])
+        paired.locator("summary").click()
+        expect(paired.locator("pre").last).to_contain_text("105元")
+        expect(paired).to_contain_text("分流至标签规则")
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 910})
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+            if shots and width in (390, 1440):
+                name = "price-terms-mobile" if width == 390 else "price-terms"
+                page.locator("#terms-panel").screenshot(path=shots / f"{name}.png")
+        page.select_option("#terms-id", "T15")
+        page.select_option("#terms-model", "mention")
+        expect(page.locator("#terms-id")).to_have_value("T15")
+        expect(page.locator("#terms-totals article").nth(1)).to_contain_text("0 / 15")
+        click("下一件 →")
+        expect(page.locator("#terms-id")).to_have_value("T01")
+        page.select_option("#terms-model", "rules")
+        expect(page.locator("#terms-totals article")).to_have_count(2)
+        expect(paired.locator(".terms-stages b")).to_have_text(["拦截", "可送审"])
+        with page.expect_download() as terms_data:
+            page.locator("#terms-panel a").click()
+        report = json.loads(terms_data.value.path().read_text())
+        assert len(report["rows"]) == 60 and len(report["overrides"]) == 30
+        page.set_viewport_size({"width": 320, "height": 844})
         click("规格缺失 · 12 组")
         expect(page.locator("#spec-id option")).to_have_count(12)
         expect(page.locator("#spec-result article").first).to_contain_text("误填")

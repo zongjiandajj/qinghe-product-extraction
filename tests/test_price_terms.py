@@ -150,3 +150,62 @@ def test_conditional_routing_never_hides_an_ambiguous_segment(tail):
 
     item = Item(category="服饰", text="品名：星河衬衫；品类：衬衫；尺码：M；" + tail)
     assert Hybrid.decision(item)[0] == "adapter"
+
+
+def test_compare_archived_review_current_and_hybrid_without_inference(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    def forbidden(_):
+        pytest.fail("a replay must not call a real model")
+
+    with TestClient(create_app(tmp_path / "empty.db", predict=forbidden, kind="hybrid")) as client:
+        report = client.get("/api/price-terms").raise_for_status().json()
+        assert client.get("/api/jobs").json() == []
+    assert len(report["rows"]) == len(report["routes"]) == 60
+    assert len(report["overrides"]) == 30
+    assert "hybrid" not in report["arms"]["rules"]
+    for name, count in (("varied", 1), ("mention", 0)):
+        arm = report["arms"][name]
+        assert arm["archive"]["summary"]["ready"]["limited"] == 7
+        assert arm["current"]["summary"]["ready"]["limited"] == 0
+        assert arm["current"]["summary"]["ready"]["paired"] == count
+        assert arm["hybrid"]["summary"]["ready"] == {
+            "plain": 15,
+            "limited": 0,
+            "paired": 15,
+            "conflict": 0,
+        }
+        assert arm["hybrid"]["summary"]["unsafe"] == []
+        for row in report["rows"]:
+            k = row["id"]
+            if row["target"] is not None:
+                assert json.loads(report["overrides"][k])["价格"] == row["target"]
+                assert report["routes"][k]["route"] == "rules"
+            else:
+                assert k not in report["overrides"] and report["routes"][k]["route"] == "adapter"
+                assert arm["hybrid"]["details"][k] == arm["current"]["details"][k]
+
+
+@pytest.mark.parametrize("field", ["model", "summary", "raw", "ready", "inputs_sha256", "missing"])
+def test_price_report_rejects_inconsistent_archives(field, tmp_path):
+    from pathlib import Path
+
+    from app.price_terms import report
+
+    batch = json.loads(Path("docs/results/price-terms/rules.json").read_text())
+    if field == "summary":
+        batch["summary"]["ready"]["paired"] = 11
+    elif field == "raw":
+        batch["predictions"][0]["raw"] = "{}"
+    elif field == "ready":
+        batch["details"]["T01-plain"]["ready"] = 1
+    elif field != "missing":
+        batch[field] = "bad"
+    if field != "missing":
+        (tmp_path / "rules.json").write_text(json.dumps(batch))
+    with pytest.raises(ValueError) as exc:
+        report(tmp_path)
+    if field != "missing":
+        assert "缺失" not in str(exc.value)

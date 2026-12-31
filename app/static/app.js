@@ -1387,7 +1387,72 @@ function quoteOrderPanel(data) {
   render();
 }
 
-const splits = ["quote-order","spec-pairs","test","challenge","pairs","forms","wording","distractions","target-order"];
+function priceTermsPanel(data) {
+  const modes = {plain:"普通单价", limited:"只有条件价", paired:"两种价格并列", conflict:"普通售价冲突"};
+  const verdict = {correct:"价格正确",invalid:"格式无效",miss:"漏填",wrong:"价格错误",false_fill:"误填价格"};
+  const products = data.rows.filter(row => row.id.endsWith("-plain"));
+  const label = {archive:"原复核",current:"现复核",hybrid:"混合分流"};
+  $("metrics").innerHTML = `<section class="card paired wording" id="terms-panel">
+    <div class="row spread"><h2>什么价格能作为单件售价？</h2>
+      <a href="/api/price-terms" download="price-terms.json">下载全部对照 ↓</a></div>
+    <p>15 件合成商品，每件 4 种报价。前两列复用同一份原始输出，混合分流按当前规则选路，模型分支使用归档输出。</p>
+    <div class="row"><label for="terms-model">原始输出</label>
+      <select id="terms-model"><option value="varied">固定顺序 LoRA</option>
+      <option value="mention">原文顺序 LoRA</option><option value="rules">历史标签规则</option></select>
+      <label for="terms-id">查看商品</label>
+      <select id="terms-id">${products.map(row => {
+        const id = row.id.split("-")[0];
+        return `<option value="${esc(id)}">${esc(id)} · ${esc(row.category)}</option>`;
+      }).join("")}</select>
+      <button type="button" id="terms-next">下一件 →</button>
+    </div>
+    <div id="terms-result" aria-live="polite"></div>
+    <p>达到入库条件后仍需人工确认。以上是已知样本的本地回放，未重训模型，也未向店铺写入数据。</p>
+  </section>`;
+  function render() {
+    const arm = data.arms[$("terms-model").value];
+    const id = $("terms-id").value;
+    const stages = Object.keys(label).filter(k => arm[k]);
+    const rows = data.rows.filter(r => r.id.startsWith(id + "-"));
+    const common = rows[0].text.split("；").slice(0,-1).join("；");
+    $("terms-result").innerHTML = `<div id="terms-totals">${stages.map(stage => {
+      const ready = arm[stage].summary.ready;
+      return `<article><b>${label[stage]}</b>
+        <div>条件价误放行 <strong class="${ready.limited ? "warn" : ""}">${ready.limited} / ${products.length}</strong></div>
+        <div>并列时可送审 <strong>${ready.paired} / ${products.length}</strong></div></article>`;
+    }).join("")}</div>
+    <div class="wording-source"><b>${esc(id)}</b>　${esc(common)}</div>
+    <div id="terms-cases">${rows.map(row => {
+      const side = row.id.split("-")[1];
+      const route = data.routes[row.id];
+      const override = data.overrides[row.id];
+      const outcome = arm.archive.details[row.id].raw;
+      return `<article data-side="${side}">
+        <div class="row spread"><b>${modes[side]}</b><small>应${row.target ? "填 " + esc(row.target) : "留空"}</small></div>
+        <mark>${esc(row.text.slice(common.length + 1))}</mark>
+        <div class="terms-stages">${stages.map(k => {
+          const score = arm[k].details[row.id];
+          const unsafe = score.ready && score.review !== "correct";
+          return `<div><small>${label[k]}</small>
+            <b class="${unsafe ? "warn" : score.ready ? "pass" : ""}">${unsafe ? "误放行" : score.ready ? "可送审" : "拦截"}</b></div>`;
+        }).join("")}</div>
+        <details><summary>原始输出 · ${verdict[outcome]}</summary>
+          <pre>${esc(arm.output[row.id])}</pre>
+          ${arm.hybrid ? `<p>分流至${route.route === "rules" ? "标签规则" : "LoRA"} · ${esc(route.reason)}</p>
+          ${override ? `<pre>${esc(override)}</pre>` : ""}` : ""}
+        </details></article>`;
+    }).join("")}</div>`;
+  }
+  $("terms-model").onchange = $("terms-id").onchange = render;
+  $("terms-next").onclick = () => {
+    const pick = $("terms-id");
+    pick.selectedIndex = (pick.selectedIndex + 1) % pick.options.length;
+    render();
+  };
+  render();
+}
+
+const splits = ["price-terms","quote-order","spec-pairs","test","challenge","pairs","forms","wording","distractions","target-order"];
 let split = "test";
 for (const id of splits)
   $(id).onclick = guard(async () => {
@@ -1398,11 +1463,12 @@ let benchmarkRequest = 0;
 async function benchmark(checkpoint = "best") {
   const request = ++benchmarkRequest;
   const selected = split, visit = nonce;
-  const paths = {"quote-order":"quote-order","spec-pairs":"spec-pairs","target-order":"target-order", distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
+  const paths = {"price-terms":"price-terms","quote-order":"quote-order","spec-pairs":"spec-pairs","target-order":"target-order", distractions:"distractions", forms:"forms", pairs:"price-pairs", wording:"wording?checkpoint=" + checkpoint};
   const data = await api(paths[selected] || "benchmarks?split=" + selected);
   if (request !== benchmarkRequest || split !== selected || visit !== nonce) return;
   for (const id of splits)
     $(id).classList.toggle("active", selected === id);
+  if (selected === "price-terms") return priceTermsPanel(data);
   if (selected === "quote-order") return quoteOrderPanel(data);
   if (selected === "spec-pairs") return specPanel(data);
   if (selected === "target-order") return targetOrderPanel(data);
