@@ -1,10 +1,8 @@
-import csv
 import fcntl
 import json
 import logging
 import os
 from contextlib import asynccontextmanager
-from io import StringIO
 from pathlib import Path
 from threading import Event, Thread
 from typing import Literal
@@ -16,9 +14,10 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from app import catalog_csv
 from app.diagnostics import replay
 from app.distractions import report as distraction_report
-from app.domain import COMMON, EXTRA, REQUIRED, Item, schema
+from app.domain import EXTRA, REQUIRED, Item, schema
 from app.forms import report as forms_report
 from app.imports import LIMIT, ImportSource, inspect_source, require_unique_keys
 from app.inference import REPO, engine
@@ -58,12 +57,6 @@ class Decision(Preview):
     confirmed_name: dict[str, str] | None = Field(default=None, max_length=3)
     action: Literal["approve", "reject", "retry"]
     note: str = Field(default="", max_length=300)
-
-
-def safe_cell(value):
-    if value.lstrip().startswith(("=", "-", "+", "@")) or value.startswith(("\t", "\r", "\n")):
-        return "'" + value
-    return value
 
 
 def create_app(path=None, predict=None, kind=None):
@@ -289,19 +282,8 @@ def create_app(path=None, predict=None, kind=None):
         headers = {"Content-Disposition": f'attachment; filename="{prefix}-{job}.{format}"'}
         if format == "json":
             return JSONResponse(rows, headers=headers)
-        stream = StringIO()
-        writer = csv.DictWriter(
-            stream,
-            fieldnames=(["原条目"] if scope == "resolved" else [])
-            + ["id", "类目"]
-            + COMMON
-            + sum(EXTRA.values(), []),
-        )
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({k: safe_cell(str(v)) for k, v in row.items()})
         return Response(
-            stream.getvalue().encode("utf-8-sig"),
+            catalog_csv.encode(rows, resolved=scope == "resolved"),
             media_type="text/csv",
             headers=headers,
         )

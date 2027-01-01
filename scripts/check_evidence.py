@@ -1,10 +1,13 @@
-"""Compare a resolved JSON export to its evidence without connecting to SQLite."""
+"""Compare a JSON or CSV export to its evidence without connecting to SQLite."""
 
 import argparse
+import csv
 import math
 import re
+from io import StringIO
 from pathlib import Path
 
+from app.catalog_csv import columns, safe_cell
 from app.domain import Item, clean, parse, review_fields, schema
 from app.store import dump
 
@@ -124,18 +127,51 @@ def _verify(products, bundle):
     return f"通过 · {len(items)} 件商品，{revisions} 次补交，{checked} 处字段证据"
 
 
+def verify_csv(source, bundle):
+    """Compare exact exported cells. Never unescape or evaluate spreadsheet formulas."""
+    try:
+        reader = csv.reader(StringIO(source.removeprefix("\ufeff"), newline=""), strict=True)
+        header = next(reader, [])
+        resolved = header == columns(True)
+        if not resolved and header != columns(False):
+            raise ValueError("CSV 列名或顺序不符，请使用原始导出文件")
+        rows = bundle["items"]
+        if not isinstance(rows, list) or not 0 < len(rows) <= 50:
+            raise ValueError("商品数量不匹配或超出单批上限")
+        products = []
+        for index, item in enumerate(rows, 1):
+            cells = next(reader, None)
+            if cells is None or len(cells) != len(header):
+                raise ValueError(f"第 {index} 件缺失或 CSV 列数不符")
+            product = {"id": item["id"], "类目": item["category"], **item["values"]}
+            if resolved:
+                product["原条目"] = item["original"]
+            for field, cell in zip(header, cells, strict=True):
+                if safe_cell(str(product.get(field, ""))) != cell:
+                    raise ValueError(f"第 {index} 件的 {field} 与证据不符")
+            products.append(product)
+        if next(reader, None) is not None:
+            raise ValueError("CSV 存在多余商品或空行")
+    except csv.Error as exc:
+        raise ValueError("CSV 引号、字段长度或分隔格式不符") from exc
+    except (KeyError, AttributeError, TypeError, IndexError, RecursionError) as exc:
+        raise ValueError("文件结构不完整") from exc
+    # The cell comparison alone cannot validate order, lineage or quotations.
+    return verify(products, bundle)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("products", type=Path)
     parser.add_argument("evidence", type=Path)
     args = parser.parse_args()
     try:
-        print(
-            verify(
-                parse(args.products.read_text(encoding="utf-8-sig")),
-                parse(args.evidence.read_text(encoding="utf-8-sig")),
-            )
-        )
+        products = args.products.read_text(encoding="utf-8-sig")
+        evidence = parse(args.evidence.read_text(encoding="utf-8-sig"))
+        if args.products.suffix.lower() == ".csv":
+            print(verify_csv(products, evidence))
+        else:
+            print(verify(parse(products), evidence))
     except (OSError, ValueError) as exc:
         parser.exit(1, f"核对失败 · {exc}\n")
 

@@ -742,6 +742,12 @@ def test_evidence_download_groups_the_entire_revision_chain(client):
 
     products = client.get(f"/api/jobs/{job}/export?scope=resolved").json()
     assert "2 件商品，2 次补交" in verify(products, data)
+    from scripts.check_evidence import verify_csv
+
+    stream = client.get(f"/api/jobs/{job}/export?format=csv&scope=resolved").text
+    assert verify_csv(stream, data) == verify(products, data)
+    with pytest.raises(ValueError, match="第 1 件的 价格"):
+        verify_csv(stream.replace("219.00", "219"), data)
     with pytest.raises(ValueError, match="整批导出"):
         verify([{k: v for k, v in row.items() if k != "原条目"} for row in products], data)
     assert wait(client, job) == before
@@ -1145,3 +1151,85 @@ def test_ambiguous_sizes_cannot_bypass_review_through_a_retyped_candidate(client
         assert decision(client, row, fields=fields).status_code == 422
     assert decision(client, single, fields=quotes(single)).is_success
     assert [x["尺码"] for x in client.get(f"/api/jobs/{job}/export").json()] == ["L"]
+
+
+@pytest.fixture
+def csv_pair(client):
+    inputs = [
+        dict(category="服饰", text="名称：=1+2；品类：衬衫；尺码：S；售价：9元"),
+        dict(category="服饰", text='名称：春山,"新款"；品类：短衫；尺码：M；售价：99元'),
+    ]
+    job = submit(client, inputs)
+    for row in wait(client, job):
+        assert decision(client, row, fields=quotes(row)).is_success
+    csv_data = client.get(f"/api/jobs/{job}/export?format=csv").raise_for_status().content
+    evidence = client.get(f"/api/jobs/{job}/evidence").raise_for_status().json()
+    return csv_data.decode("utf-8"), evidence
+
+
+def test_csv_check_cli_does_not_need_database_or_evaluate_cells(csv_pair, tmp_path):
+    import subprocess
+    import sys
+
+    from scripts.check_evidence import verify_csv
+
+    text, bundle = csv_pair
+    assert text.startswith("\ufeff") and "'=1+2" in text and '""新款""' in text
+    assert "2 件商品" in verify_csv(text.replace("\r\n", "\n"), bundle)
+    products = tmp_path / "batch.CSV"
+    proof = tmp_path / "proof.json"
+    products.write_text(text)
+    proof.write_text(json.dumps(bundle))
+    cmd = [sys.executable, "-m", "scripts.check_evidence", str(products), str(proof)]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    assert result.returncode == 0 and "2 件商品" in result.stdout
+    products.write_text(text.replace("'=1+2", "=1+2"))
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    assert result.returncode == 1 and "第 1 件的 商品名称" in result.stderr
+    assert "=1+2" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "column",
+        "duplicate",
+        "reorder",
+        "extra",
+        "missing",
+        "blank",
+        "cell",
+        "id",
+        "unsafe",
+        "precision",
+        "quote",
+        "offset",
+        "broken",
+        "meta",
+    ],
+)
+def test_csv_check_rejects_modified_download_or_evidence(csv_pair, damage):
+    from scripts.check_evidence import verify_csv
+
+    text, bundle = csv_pair
+    head, first, second = text.splitlines()
+    changed = {
+        "column": head.replace("类目", "品类") + "\n" + first + "\n" + second,
+        "duplicate": text.replace("类目", "id"),
+        "reorder": "\n".join([head, second, first]),
+        "extra": text + first,
+        "missing": head + "\n" + first,
+        "blank": text + "\n",
+        "cell": head + "\n" + first + ",\n" + second,
+        "id": head + "\n0" + first + "\n" + second,
+        "unsafe": text.replace("'=1+2", "=1+2"),
+        "precision": text.replace("9.00", "9"),
+        "quote": text.replace('""新款""', '"新款"'),
+        "broken": head + '\n"unfinished',
+    }
+    if damage == "offset":
+        bundle["items"][0]["evidence"]["尺码"]["start"] += 1
+    if damage == "meta":
+        bundle["items"][1]["approved"] = False
+    with pytest.raises(ValueError):
+        verify_csv(changed.get(damage, text), bundle)
