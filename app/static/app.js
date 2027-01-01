@@ -666,7 +666,7 @@ function amountPanel(report) {
     <p>点击定位金额和关联条件。候选仍需通过冲突和字段校验，点击不会修改售价。</p>
     ${report.amounts.map((note,i) =>
       `<button type="button" data-amount="${i}" aria-pressed="false">
-        <span>${esc(note.label)} · <b>${esc(note.quote)}</b></span>
+        <span>${esc(note.label)} · <b>${esc(note.quote)}</b>${esc(note.unit || "")}</span>
         ${note.condition ? `<span>后文 · ${esc(note.condition.quote)}</span>` : ""}
         <small class="${note.kind}">${labels[note.kind]} · ${esc(note.reason)}</small>
       </button>`

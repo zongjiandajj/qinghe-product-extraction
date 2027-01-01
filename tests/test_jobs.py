@@ -1111,3 +1111,21 @@ def test_export_rechecks_name_confirmation_at_both_sources(tmp_path, table):
             )
     with pytest.raises(Conflict, match="品牌"):
         store.evidence_bundle(job)
+
+
+def test_unit_price_and_minimum_order_survive_every_review_step(client):
+    base = "名称：竹纹杯；品类：茶杯；容量：350ml；"
+    rows = [
+        dict(category="杯壶", text=base + part)
+        for part in ("售价：89元／件", "售价89元/件，2件起订")
+    ]
+    job = submit(client, rows)
+    good, limited = wait(client, job)
+    assert quotes(good)["价格"] == "89元"
+    assert preview(client, good, quotes(good)).json()["approvable"]
+    fields = dict(quotes(limited), 价格="89元")
+    assert not preview(client, limited, fields).json()["approvable"]
+    assert limited["report"]["amounts"][0]["condition"]["quote"] == "2件起订"
+    assert decision(client, limited, fields=fields).status_code == 422
+    assert decision(client, good, fields=quotes(good)).is_success
+    assert [r["价格"] for r in client.get(f"/api/jobs/{job}/export").json()] == ["89.00"]

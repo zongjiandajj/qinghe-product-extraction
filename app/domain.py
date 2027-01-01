@@ -61,8 +61,8 @@ CONDITIONAL_LABELS = {
 MULTIPLE = r"(?:[2-9]|[1-9][0-9]+|两|[二三四五六七八九十]+)"
 TERM = (
     rf"(?:(?:买满|满|购买|买)[ ]*{MULTIPLE}[ ]*件(?:以上|起购|起)?|{MULTIPLE}[ ]*件(?:起购|起|以上)"
-    r"|(?:须|需|需要)?(?:领|用)券(?:后)?|(?:仅限|限|仅)?会员(?:专享|专属)?"
-    r"|拼团成功|须成团|成团后|(?:仅限|限|仅)?(?:新用户|新客|新人)(?:首单|专享|专属)?|(?:仅限|限|仅)?首单(?:专享|专属)?)"
+    r"|(?:须|需|需要)?(?:领|用)券(?:后)?|(?:仅限|只限|限|仅)?会员(?:专享|专属)?"
+    r"|拼团成功|须成团|成团后|(?:仅限|只限|限|仅)?(?:新用户|新客|新人)(?:首单|专享|专属)?|(?:仅限|限|仅)?首单(?:专享|专属)?)"
 )
 TERM_BEFORE = re.compile(rf"(?<!非)(?<!不){TERM}(?:可享受?|才享受?)?[ :]*$")
 TERM_NOTE = rf"(?:\( *{TERM} *\)|{TERM})"
@@ -106,6 +106,20 @@ SCOPE_START = re.compile(
     rf"|{PRICE_LINK} *{PRICE_REF}))"
 )
 SCOPE_END = re.compile(r"[ ]*(?:$|[,;。|!\n])")
+
+
+# Only strip a count of one. A weight, multipack or minimum order must
+# never be converted to a per-item amount by arithmetic or by truncation.
+SINGLE_UNIT = re.compile(r"[ ]*(?:/ *|每 *|一 *)[件个只台]")
+NON_SINGLE = re.compile(
+    rf" *(?:[（(] *)?(?:(?:/ *|每 *|一 *)(?:公斤|斤|千克|克|吨|箱|套|包|盒|组|米|kg|g)"
+    rf"|(?:共 *)?{MULTIPLE} *[件个只台箱套包盒组])",
+    re.I,
+)
+ORDER_MINIMUM = re.compile(
+    rf"[ ,;。|\n]*(?:每单)? *{MULTIPLE} *[件个只台] *(?:起(?:购|售|订|拍|发)?|以上)"
+)
+UNIT_REASON = "计价单位或起购数量需核实"
 
 
 def next_price_note(tail):
@@ -190,6 +204,8 @@ def tagged(text):
                 continue
             if key == "价格" and (money := re.match(MONEY, val)):
                 rest = val[money.end() :]
+                if SINGLE_UNIT.fullmatch(rest):
+                    val, rest = money[0], ""
                 if not rest and index + 1 < len(parts):
                     rest = ";" + parts[index + 1]
                 scope = next_price_note(rest)
@@ -257,12 +273,15 @@ def sale_evidence(text):
         label, quote = match["label"], match["amount"]
         start, end = match.span("amount")
         tail = text[end:]
+        unit = SINGLE_UNIT.match(tail)
+        if unit:
+            tail = tail[unit.end() :]
         foreign = FOREIGN_OR_RATE.match(tail)
         interval = OPEN_PRICE.match(tail)
         if foreign:
-            end += foreign.end()
+            end += (unit.end() if unit else 0) + foreign.end()
         elif interval:
-            end += interval.end()
+            end += (unit.end() if unit else 0) + interval.end()
         span = dict(quote=text[start:end], start=start, end=end)
         condition = {}
         kind = "excluded"
@@ -282,16 +301,23 @@ def sale_evidence(text):
         elif PENDING_PRICE.match(tail) or UNCLEAR_NOTE.match(tail):
             uncertain.append(span)
             kind, reason = "uncertain", PENDING_REASON
+        elif other := NON_SINGLE.match(tail) or ORDER_MINIMUM.match(tail):
+            extra = other[0].lstrip(" ,;。|\n")
+            stop = end + (unit.end() if unit else 0) + other.end()
+            condition["condition"] = dict(start=stop - len(extra), end=stop, quote=extra)
+            uncertain.append(span)
+            kind, reason = "uncertain", UNIT_REASON
         elif scoped := next_price_note(tail):
             note, ambiguous = scoped
             stop = note.end("note")
+            offset = end + (unit.end() if unit else 0)
             if ambiguous:
                 extra = re.match(r"[^,;。|!\n]*", tail[stop:])
                 stop += len(extra[0].rstrip())
             condition = {
                 "condition": {
-                    "start": end + note.start("note"),
-                    "end": end + stop,
+                    "start": offset + note.start("note"),
+                    "end": offset + stop,
                     "quote": tail[note.start("note") : stop],
                 }
             }
@@ -305,6 +331,9 @@ def sale_evidence(text):
         elif interval or match["qualifier"]:
             uncertain.append(span)
             kind, reason = "uncertain", "区间或非固定报价"
+        elif unit and not SCOPE_END.match(tail):
+            uncertain.append(span)
+            kind, reason = "uncertain", UNIT_REASON
         elif not re.search("人民币|¥|元|CNY", quote) and re.match(
             r"[A-Za-z\u4e00-\u9fff]", tail.lstrip(" ")
         ):
@@ -317,6 +346,8 @@ def sale_evidence(text):
             else:
                 offers.append(span)
                 kind, reason = "offer", "明确人民币报价"
+        if unit and end == match.end("amount"):
+            condition["unit"] = unit[0]
         notes.append(dict(span, label=label, kind=kind, reason=reason, **condition))
     return offers, uncertain, notes
 
@@ -447,6 +478,8 @@ def inspect(item, raw):
             if any(note["reason"] == PENDING_REASON for note in amounts)
             else "区间或非固定报价"
         )
+        if any(note["reason"] == UNIT_REASON for note in amounts):
+            reason = UNIT_REASON
         issues.append(f"价格 · {reason}，请核实唯一售价")
         conflicts["价格"] = sorted(offers + uncertain, key=lambda p: p["start"])
     elif len(distinct_values("价格", [p["quote"] for p in offers])) > 1:
@@ -619,9 +652,9 @@ def review_fields(item, raw):
 
 
 def review_candidates(item, raw):
-    """Only the model-to-review boundary can repair a literal, tagged alias."""
+    """Keep manual approval strict; a model may include a literal unit suffix."""
     try:
-        return review_fields(item, raw)
+        result = review_fields(item, raw)
     except ValueError:
         obj = parse(raw)
         if not isinstance(obj, dict):
@@ -647,6 +680,15 @@ def review_candidates(item, raw):
             canonical[target] = value
         if not aliases:
             raise
-        checked = review_fields(item, json.dumps(canonical))
-        checked["aliases"] = aliases
-        return checked
+        result = review_fields(item, json.dumps(canonical))
+        result["aliases"] = aliases
+        return result
+    if "价格" not in result["evidence"] and "价格" not in result["conflicts"]:
+        offers = [a for a in result["amounts"] if a["kind"] == "offer"]
+        if len(offers) == 1 and offers[0].get("unit"):
+            obj = parse(raw)
+            amount = offers[0]
+            if clean(obj.get("价格", "")) == amount["quote"] + amount["unit"]:
+                obj["价格"] = amount["quote"]
+                return review_fields(item, json.dumps(obj))
+    return result
