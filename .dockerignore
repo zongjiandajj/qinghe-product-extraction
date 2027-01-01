@@ -23,3 +23,6 @@
 
 !data/packing.jsonl
 !docs/results/packing/*.json
+
+!data/unit_prices.jsonl
+!docs/results/unit-prices/*.json

@@ -38,7 +38,7 @@ def summarize(batch):
     return score_cases(batch, cases(), MODES)
 
 
-def score_cases(batch, rows, modes):
+def score_cases(batch, rows, modes, *, explain=False):
     raw = {p["id"]: p["raw"] for p in batch["predictions"]}
     if (
         len(raw) != len(batch["predictions"])
@@ -53,8 +53,13 @@ def score_cases(batch, rows, modes):
         try:
             checked = review_candidates(Item(category=row["category"], text=row["text"]), raw[key])
             ready = not (checked["issues"] or checked["required_missing"])
+            if explain:
+                scores["issues"] = checked["issues"]
+                scores["missing"] = checked["required_missing"]
         except ValueError:
             ready = False
+            if explain:
+                scores.update(issues=["输出结构无效，需人工核实"], missing=[])
         details[key] = dict(**scores, ready=ready)
     return dict(summary=aggregate(details, modes), details=details)
 
@@ -82,11 +87,14 @@ def aggregate(details, modes=MODES):
 
 def report(folder):
     """Re-grade frozen outputs and simulate routing without loading a model."""
+    return replay(folder, cases(), MODES)
+
+
+def replay(folder, rows, modes, *, verify_source=False):
     from app.domain import rules
     from app.inference import Hybrid
     from app.spec_pairs import ARMS
 
-    rows = cases()
     routes = {}
     overrides = {}
     for row in rows:
@@ -110,7 +118,13 @@ def report(folder):
             output = {p["id"]: p["raw"] for p in batch["predictions"]}
             if not all(isinstance(v, str) for v in output.values()):
                 raise ValueError("原始输出不完整")
-            current = summarize(batch)
+            if verify_source:
+                inputs = {r["id"]: (r["category"], r["text"]) for r in rows}
+                if any(
+                    inputs.get(p["id"]) != (p["category"], p["text"]) for p in batch["predictions"]
+                ):
+                    raise ValueError("归档商品资料与预测编号不匹配")
+            current = score_cases(batch, rows, modes, explain=True)
             if (
                 old.keys() != current["details"].keys()
                 or any(
@@ -120,7 +134,7 @@ def report(folder):
                     not in {"correct", "invalid", "miss", "false_fill", "wrong"}
                     for key in old
                 )
-                or aggregate(old) != batch["summary"]
+                or aggregate(old, modes) != batch["summary"]
             ):
                 raise ValueError("归档判分不一致")
             arm = {
@@ -130,13 +144,16 @@ def report(folder):
             }
             if adapter:
                 simulated = output | overrides
-                arm["hybrid"] = summarize(
+                arm["hybrid"] = score_cases(
                     {
                         "predictions": [{"id": k, "raw": v} for k, v in simulated.items()],
                         "inputs_sha256": batch["inputs_sha256"],
-                    }
+                    },
+                    rows,
+                    modes,
+                    explain=True,
                 )
             arms[name] = arm
         except (OSError, KeyError, AttributeError, TypeError, json.JSONDecodeError) as exc:
-            raise ValueError("条件价归档缺失或不完整") from exc
+            raise ValueError("报价归档缺失或不完整") from exc
     return {"rows": rows, "arms": arms, "routes": routes, "overrides": overrides}

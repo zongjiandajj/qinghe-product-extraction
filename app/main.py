@@ -30,6 +30,7 @@ from app.review_summary import review_summary
 from app.spec_pairs import report as spec_report
 from app.store import Conflict, Missing, Store
 from app.target_order import report as target_order_report
+from app.unit_prices import report as unit_report
 from app.wording import report as wording_report
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -140,6 +141,10 @@ def create_app(path=None, predict=None, kind=None):
     @api.get("/api/packing")
     def packing():
         return packing_report(ROOT / "docs/results/packing")
+
+    @api.get("/api/unit-prices")
+    def unit_prices():
+        return unit_report(ROOT / "docs/results/unit-prices")
 
     @api.get("/api/price-terms")
     def price_terms():

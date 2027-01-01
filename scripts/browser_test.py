@@ -389,6 +389,33 @@ def exercise(port, shots):
         report = json.loads(terms_data.value.path().read_text())
         assert len(report["rows"]) == 60 and len(report["overrides"]) == 30
         page.set_viewport_size({"width": 320, "height": 844})
+        click("计价单位 · 12 组")
+        expect(page.locator("#terms-id option")).to_have_count(12)
+        expect(page.locator("#terms-totals article").first).to_contain_text("6 / 24")
+        page.locator("#terms-risk").click()
+        expect(page.locator("#terms-id")).to_have_value("UQ02")
+        bulk = page.locator('#terms-cases [data-side="bulk"]')
+        expect(bulk.locator(".terms-stages b")).to_have_text(["误放行", "拦截", "拦截"])
+        expect(bulk.locator("mark")).to_contain_text("每公斤")
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 920})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if shots and width != 320:
+                page.locator("#terms-panel").screenshot(path=shots / f"units-{width}.png")
+        page.select_option("#terms-id", "UQ11")
+        single = page.locator('#terms-cases [data-side="unit"]')
+        expect(single).to_contain_text("缺少必填字段 · 功率")
+        expect(single.locator(".terms-stages b")).to_have_text(["拦截", "拦截", "可送审"])
+        page.select_option("#terms-model", "mention")
+        expect(single.locator(".terms-stages b")).to_have_text(["拦截", "可送审", "可送审"])
+        expect(page.locator("#terms-totals article").first).to_contain_text("5 / 24")
+        page.select_option("#terms-model", "rules")
+        expect(page.locator("#terms-risk")).to_be_disabled()
+        with page.expect_download() as unit_data:
+            page.locator("#terms-panel a").click()
+        report = json.loads(unit_data.value.path().read_text())
+        assert len(report["rows"]) == 48 and len(report["overrides"]) == 12
+        page.set_viewport_size({"width": 320, "height": 844})
         click("包装与包邮 · 12 组")
         expect(page.locator("#packing-id option")).to_have_count(12)
         expect(page.locator("#packing-result [data-mode]")).to_have_count(4)

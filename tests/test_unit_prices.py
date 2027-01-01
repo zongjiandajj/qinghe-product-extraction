@@ -110,3 +110,50 @@ def test_frozen_unit_price_experiment(name):
         bulk=0,
         restricted=0,
     )
+
+
+def test_unit_price_explorer_uses_only_frozen_outputs(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    def forbidden(_):
+        pytest.fail("must not run a model")
+
+    with TestClient(create_app(tmp_path / "demo.db", predict=forbidden, kind="hybrid")) as client:
+        data = client.get("/api/unit-prices").raise_for_status().json()
+        assert client.get("/api/jobs").json() == []
+    assert len(data["rows"]) == len(data["routes"]) == 48
+    assert len(data["overrides"]) == 12
+    assert "hybrid" not in data["arms"]["rules"]
+    assert data["arms"]["varied"]["current"]["details"]["UQ11-unit"]["missing"] == ["功率"]
+    for model in ("varied", "mention"):
+        arm = data["arms"][model]
+        assert arm["hybrid"]["summary"]["ready"] == dict(plain=12, unit=12, bulk=0, restricted=0)
+        for row in data["rows"]:
+            k = row["id"]
+            d = arm["current"]["details"][k]
+            assert d["ready"] == (not d["issues"] and not d["missing"])
+            if k in data["overrides"]:
+                assert row["target"] and json.loads(data["overrides"][k])["价格"] == row["target"]
+            else:
+                assert arm["hybrid"]["details"][k] == d
+
+
+@pytest.mark.parametrize("fault", ["category", "text", "id", "duplicate", "review"])
+def test_replay_rejects_mismatched_unit_archive(tmp_path, fault):
+    from app.unit_prices import report
+
+    folder = Path("docs/results/unit-prices")
+    for name in ARMS:
+        data = json.loads((folder / (name + ".json")).read_text())
+        if name == "mention":
+            if fault == "review":
+                data["details"]["UQ01-unit"]["review"] = "unknown"
+            elif fault == "duplicate":
+                data["predictions"].append(data["predictions"][0])
+            else:
+                data["predictions"][0][fault] = "wrong"
+        (tmp_path / (name + ".json")).write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        report(tmp_path)
