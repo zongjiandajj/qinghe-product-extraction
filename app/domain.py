@@ -511,6 +511,68 @@ NON_SIZE_LABEL = re.compile(
 )
 
 
+# Only inventory scope with a size cue participates. A bare "L" can be a
+# model suffix and a standalone number can be a price, stock or measurement.
+DECLARED_SIZE = re.compile(
+    rf"(?<![A-Za-z0-9.+-])(?:EU *[0-9]{{2}}(?:\.5)?|{SIZE_TOKEN})(?![A-Za-z0-9]|[.,][0-9])",
+    re.I,
+)
+SIZE_CUE = re.compile(r"(?:尺码|号型|码数|可选(?:大码|小码)?)[ :为是]*$")
+SIZE_JOIN = re.compile(r"码? *(?:、|,|或|和|/|至|~|-) *")
+NO_STOCK = re.compile(r"码? *(?:已|已经|暂时)?(?:售罄|售完|缺货|断货|无货|暂无库存|下架|待确认)")
+
+
+def size_warning(text):
+    spans = []
+    blocked = []
+    for m in DECLARED_SIZE.finditer(text):
+        left, right = text[: m.start()], text[m.end() :]
+        linked = spans and SIZE_JOIN.fullmatch(text[spans[-1]["end"] : m.start()])
+        if not (SIZE_CUE.search(left) or right.startswith("码") or linked):
+            continue
+        if NON_SIZE_LABEL.search(left) or re.search(
+            r"(?:不含|并非|不是|非|不支持|没有|不提供|缺货)[: ]*$", left
+        ):
+            continue
+        if re.match(r" *(?:元|件|折|厘米|毫米|英寸|斤|公斤|%)", right):
+            continue
+        span = dict(quote=m[0], start=m.start(), end=m.end())
+        spans.append(span)
+        if NO_STOCK.match(right):
+            blocked.append(span)
+    if len({s["quote"].upper() for s in spans}) > 1:
+        return "多个候选值，请按尺码分别提交", spans
+    if blocked:
+        return "库存或上架状态待核实", blocked
+    return "", []
+
+
+def review_size(item, report):
+    text = clean(item.text)
+    message, spans = size_warning(text)
+    candidate = report["evidence"].get("尺码")
+    if spans:
+        report["conflicts"]["尺码"] = spans
+    elif candidate:
+        quote = candidate["quote"]
+        try:
+            start = size_start(text, quote)
+        except ValueError as exc:
+            message = str(exc)
+        else:
+            candidate.update(start=start, end=start + len(quote))
+            return
+    else:
+        return
+    if not any(s.startswith("尺码 · 多个候选值") for s in report["issues"]):
+        report["issues"].append(f"尺码 · {message}")
+    if candidate:
+        del report["evidence"]["尺码"]
+        del report["values"]["尺码"]
+        report["missing"].append("尺码")
+        report["required_missing"].append("尺码")
+
+
 def size_start(text, value):
     if re.fullmatch(r"(?:宽松|修身|合身|直筒|束脚|常规|紧身)(?:型|版)?", value):
         raise ValueError("版型不能代替尺码")
@@ -633,19 +695,8 @@ def review_fields(item, raw):
         report["issues"].append(f"包装 · {reason}，请仅摘录实际包装或留空")
     if item.category in ("数码", "杯壶"):
         review_measure(item, report, EXTRA[item.category][0])
-    span = report["evidence"].get("尺码")
-    if span:
-        quote = span["quote"]
-        try:
-            start = size_start(clean(item.text), quote)
-        except ValueError as exc:
-            del report["evidence"]["尺码"]
-            del report["values"]["尺码"]
-            report["issues"].append(f"尺码 · {exc}")
-            report["missing"].append("尺码")
-            report["required_missing"].append("尺码")
-        else:
-            span.update(start=start, end=start + len(quote))
+    if item.category == "服饰":
+        review_size(item, report)
     if split := name_boundary(clean(item.text), report["evidence"]):
         report["name_boundary"] = split
     return report

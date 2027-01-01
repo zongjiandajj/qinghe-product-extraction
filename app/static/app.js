@@ -696,6 +696,7 @@ function highlight(r, focus, note = null) {
   const legend = $("source").querySelector(".legend");
   legend.classList.toggle("locating", Boolean(note));
   legend.textContent = note ? note.label + " · " + note.reason + "，点击同一行恢复全部标注。" :
+    report?.conflicts?.尺码 ? "橙色下划线标出待核实尺码。请确认库存，每个尺码单独提交。" :
     report?.conflicts?.功率 || report?.conflicts?.容量 ? "橙色下划线标出有争议的候选值，请向供应商核实唯一规格和售价。" :
     report?.conflicts?.价格?.length ? "绿色为已匹配字段，橙色下划线标出冲突或非固定售价。请退回核实。" :
     "绿色标注为已匹配的原文片段";

@@ -71,3 +71,69 @@ def test_choose_later_size_instead_of_partial_code():
 def test_rule_router_will_not_pass_fit_as_size():
     item = Item(category="服饰", text="品名:云衬衣;类别:衬衣;尺码:宽松;售价:99元")
     assert Hybrid.decision(item)[0] == "adapter"
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("🎁尺码：Ｍ；另有尺码：Ｌ", ["M", "L"]),
+        ("可选M、L、XL", ["M", "L", "XL"]),
+        ("尺码：M；L码有货", ["M", "L"]),
+        ("尺码：XS、S 或 M码", ["XS", "S", "M"]),
+        ("尺码：M，L", ["M", "L"]),
+        ("号型：165/88A；另有号型170/92A", ["165/88A", "170/92A"]),
+        ("尺码：EU 40；尺码：EU 42", ["EU 40", "EU 42"]),
+        ("尺码：均码；可选大码XL码", ["均码", "XL"]),
+    ],
+)
+def test_all_declared_sizes_are_located_even_without_a_model_value(text, expected):
+    item = Item(category="服饰", text=text)
+    for fields in [{}, *({"尺码": x} for x in expected)]:
+        r = review_candidates(item, json.dumps(fields))
+        assert "尺码" not in r["values"] and "尺码" in r["required_missing"]
+        spans = r["conflicts"]["尺码"]
+        assert [s["quote"] for s in spans] == expected
+        assert [clean(text)[s["start"] : s["end"]] for s in spans] == expected
+        assert any("多个候选值" in message for message in r["issues"])
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "M售罄",
+        "XL已缺货",
+        "均码已下架",
+        "S码无货",
+        "L码 暂无库存",
+        "M待确认",
+        "L已售完",
+        "XL断货",
+        "M、L",
+        "M 或 L",
+    ],
+)
+def test_stock_notes_or_alternatives_cannot_be_the_size(suffix):
+    item = Item(category="服饰", text="名称：新款；品类：风衣；价格：129元；尺码：" + suffix)
+    assert Hybrid.decision(item)[0] == "adapter"
+    for value in [suffix, suffix[0]]:
+        report = check(item.text, value)
+        assert "尺码" not in report["values"] and "尺码" in report["required_missing"]
+
+
+@pytest.mark.parametrize(
+    "text,value",
+    [
+        ("尺码：M；尺码为m", "M"),
+        ("型号:XL；尺码:L；售价:98元", "L"),
+        ("号型:165/88A，胸围88厘米", "165/88A"),
+        ("尺码:EU 40；库存4件", "EU 40"),
+        ("尺码:M；不提供L码", "M"),
+        ("尺码:M；型号:L", "M"),
+        ("尺码:3XL；货号:4XL-12", "3XL"),
+        ("尺码:M；库存：20件；售价：19元", "M"),
+    ],
+)
+def test_no_conflict_for_unrelated_codes_or_repeated_size(text, value):
+    report = check(text, value)
+    assert report["values"]["尺码"] == value.upper()
+    assert not report["conflicts"].get("尺码")

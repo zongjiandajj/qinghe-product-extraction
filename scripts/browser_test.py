@@ -731,6 +731,26 @@ def exercise(port, shots):
         expect(page.locator("#review .notice")).to_contain_text("多个候选值")
         expect(page.locator("#export")).to_be_disabled()
         click("＋ 新建任务")
+        page.select_option("#category", "服饰")
+        page.fill(
+            "#input", "🧥商品名称：松风薄外套；品类：外套；尺码：Ｍ；另有尺码：Ｌ；售价：156元"
+        )
+        click("开始抽取 →")
+        expect(page.locator("#review .notice")).to_contain_text("尺码 · 多个候选值")
+        expect(page.locator('[name="尺码"]')).to_have_value("")
+        for width in (1440, 390, 320):
+            page.set_viewport_size({"width": width, "height": 860})
+            expect(page.locator("#quote mark.conflict")).to_have_text(["M", "L"])
+            expect(page.locator(".legend")).to_contain_text("每个尺码单独提交")
+            assert page.locator("body").evaluate("el=>el.scrollWidth<=innerWidth")
+            if shots and width != 320:
+                page.locator("#source").screenshot(path=shots / f"sizes-{width}.png")
+        page.fill('[name="尺码"]', "M")
+        click("校验草稿")
+        expect(page.locator("#preview-result")).to_be_visible()
+        expect(page.locator("#review .notice")).to_contain_text("多个候选值")
+        expect(page.locator("#export")).to_be_disabled()
+        click("＋ 新建任务")
         page.select_option("#category", "数码")
         page.fill("#input", "澜尾小音箱；品类：音箱；功率：12W；售价：156元")
         click("开始抽取 →")

@@ -1129,3 +1129,19 @@ def test_unit_price_and_minimum_order_survive_every_review_step(client):
     assert decision(client, limited, fields=fields).status_code == 422
     assert decision(client, good, fields=quotes(good)).is_success
     assert [r["价格"] for r in client.get(f"/api/jobs/{job}/export").json()] == ["89.00"]
+
+
+def test_ambiguous_sizes_cannot_bypass_review_through_a_retyped_candidate(client):
+    base = "品名:雨巷短衫；品类:短衫；售价:85元；尺码:"
+    job = submit(
+        client,
+        [dict(category="服饰", text=base + tail) for tail in ("M；另有尺码:L", "XL已售罄", "L")],
+    )
+    mixed, sold, single = wait(client, job)
+    for row, value in ((mixed, "M"), (mixed, "L"), (sold, "XL"), (sold, "XL已售罄")):
+        assert row["report"]["conflicts"]["尺码"]
+        fields = dict(quotes(row), 尺码=value)
+        assert not preview(client, row, fields).json()["approvable"]
+        assert decision(client, row, fields=fields).status_code == 422
+    assert decision(client, single, fields=quotes(single)).is_success
+    assert [x["尺码"] for x in client.get(f"/api/jobs/{job}/export").json()] == ["L"]
