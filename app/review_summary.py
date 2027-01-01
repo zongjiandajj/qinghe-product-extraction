@@ -2,6 +2,37 @@
 
 from collections import Counter
 
+from app.domain import REQUIRED, schema
+
+STEPS = ("confirm", "boundary", "missing", "conflict", "inspect", "retry", "manual", "waiting")
+
+
+def next_review(item):
+    """Select one queue per open row and include only public field names."""
+    if item["status"] in ("queued", "running"):
+        return "waiting", []
+    if item["status"] == "failed":
+        return ("retry" if item["attempts"] < 3 else "manual"), []
+    report = item["report"] or {}
+    if item["status"] != "review" or not report or item["error"]:
+        return "inspect", []
+    allowed = schema(item["category"])["properties"]
+    conflicts = [k for k in allowed if report.get("conflicts", {}).get(k)]
+    missing = [
+        k
+        for k in REQUIRED[item["category"]]
+        if k not in report.get("evidence", {}) or k in report.get("required_missing", [])
+    ]
+    if conflicts:
+        return "conflict", conflicts
+    if report.get("issues") or report.get("conflicts"):
+        return "inspect", missing
+    if missing:
+        return "missing", missing
+    if report.get("name_boundary"):
+        return "boundary", ["品牌", "商品名称"]
+    return "confirm", []
+
 
 def changes(report, record):
     before = {k: span["quote"] for k, span in report["evidence"].items()}
@@ -16,6 +47,7 @@ def changes(report, record):
 def review_summary(job):
     counts = dict(unchanged=0, edited=0, manual=0, rejected=0, open=0)
     fields = Counter()
+    pending = dict.fromkeys(STEPS, 0)
     rows = []
     for position, item in enumerate(job["items"], 1):
         status = item["status"]
@@ -34,6 +66,11 @@ def review_summary(job):
         else:
             kind = "open"
         counts[kind] += 1
+        work = {}
+        if kind == "open":
+            step, attention = next_review(item)
+            pending[step] += 1
+            work = dict(next_review=step, attention=attention)
         rows.append(
             dict(
                 id=item["id"],
@@ -43,6 +80,7 @@ def review_summary(job):
                 kind=kind,
                 model=item["model"],
                 changes=diff,
+                **work,
             )
         )
     comparable = counts["unchanged"] + counts["edited"]
@@ -50,6 +88,7 @@ def review_summary(job):
         job=job["id"],
         total=len(rows),
         counts=counts,
+        pending=pending,
         approved=comparable + counts["manual"],
         comparable=comparable,
         edit_rate=round(counts["edited"] / comparable, 5) if comparable else None,

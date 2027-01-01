@@ -304,6 +304,9 @@ $("summary").onclick = guard(async () => {
   summaryURL = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}));
   const rate = data.comparable ? (data.edit_rate * 100).toFixed(1) + "%" : "暂无可比记录";
   const fields = Object.entries(data.fields);
+  const steps = {confirm:"逐项确认",boundary:"核实品牌分界",missing:"补必填项",
+    conflict:"核对冲突",inspect:"检查异常",retry:"可重试",manual:"手工处理",waiting:"等待抽取"};
+  const pending = Object.entries(data.pending).filter(([,n]) => n);
   $("summary-body").innerHTML = `
     <p class="muted">批次 #${esc(id.slice(0,8))}　·　共 ${data.total} 件　·　已入库 ${data.approved} 件</p>
     <div class="review-indicator"><strong>入库修改率　${rate}</strong>
@@ -311,6 +314,11 @@ $("summary").onclick = guard(async () => {
     </div>
     <p>按复核前后保留的原文片段比较，仅反映人工修改情况。重新打开可更新统计。</p>
     ${data.counts.rejected ? '<button id="track-returns">核对补交与整批导出 →</button>' : ""}
+    ${pending.length ? `<section class="pending-review">
+      <b>待处理 · ${data.counts.open} 件</b>
+      <p>按抽取时的首要问题分组，不含未提交草稿。点选一组查看，再点一次取消。</p>
+      <div>${pending.map(([key,n]) => `<button type="button" data-step="${key}" aria-pressed="false">${steps[key]} · ${n}</button>`).join("")}</div>
+    </section>` : ""}
     <div class="review-filters">
       <label>处理结果<select id="summary-kind">
         <option value="">全部结果（${data.total}）</option>
@@ -326,21 +334,37 @@ $("summary").onclick = guard(async () => {
     <a class="link" href="${summaryURL}" download="review-${esc(id)}.json">下载本次小结 JSON ↓</a>
     ${data.total && data.total === data.approved ? evidenceLink(id) : ""}`;
   if ($("track-returns")) $("track-returns").onclick = () => trackReturns(id);
+  let step = "";
   const labels = {added:"补充",removed:"清空",changed:"替换"};
   function draw() {
     const kind = $("summary-kind").value, field = $("summary-field").value;
-    const rows = data.rows.filter(row => (!kind || row.kind === kind) &&
+    for (const button of $("summary-body").querySelectorAll("[data-step]"))
+      button.setAttribute("aria-pressed", String(step === button.dataset.step));
+    const rows = data.rows.filter(row => (!step || row.next_review === step) &&
+      (!kind || row.kind === kind) &&
       (!field || Object.values(row.changes).some(keys => keys.includes(field))));
     $("summary-rows").innerHTML = rows.map(row => {
       const edits = Object.entries(row.changes).filter(([,list]) => list.length)
         .map(([key,list]) => labels[key] + " " + list.join("、")).join(" · ");
       const info = row.kind === "open" ? states[row.status] : reviewLabels[row.kind];
+      const todo = row.next_review ? [steps[row.next_review], ...row.attention].join(" · ") : "";
       return `<button type="button" data-item="${row.id}">
         <span><b>${row.position}　${esc(row.category)} · ${esc(info)}</b>
-        <small>${esc([names[row.model],edits].filter(Boolean).join("　"))}</small></span>查看 →</button>`;
+        <small>${esc([names[row.model],todo,edits].filter(Boolean).join("　"))}</small></span>查看 →</button>`;
     }).join("") || "<p>没有符合条件的商品</p>";
   }
-  $("summary-kind").onchange = $("summary-field").onchange = draw;
+  $("summary-kind").onchange = $("summary-field").onchange = () => {
+    step = "";
+    draw();
+  };
+  for (const btn of $("summary-body").querySelectorAll("[data-step]")) {
+    btn.onclick = () => {
+      step = step === btn.dataset.step ? "" : btn.dataset.step;
+      $("summary-kind").value = step ? "open" : "";
+      $("summary-field").value = "";
+      draw();
+    };
+  }
   $("summary-rows").onclick = guard(async event => {
     const button = event.target.closest("[data-item]");
     if (!button) return;

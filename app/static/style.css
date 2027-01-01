@@ -913,3 +913,8 @@ th {
 #repeated nav { display:flex; flex-wrap:wrap; gap:4px 14px; margin:3px 0 8px; }
 #repeated select { min-width:0; width:100%; max-width:100%; }
 #import-count { margin-top:10px; color:#81410b; }
+.pending-review { margin-top:14px; padding:14px; background:#f7f6ef; border-radius:12px; }
+.pending-review p { font-size:13px; margin:5px 0 10px; }
+.pending-review div { display:flex; flex-wrap:wrap; gap:6px; }
+.pending-review button { font-size:13px; padding:7px 10px; }
+.pending-review button[aria-pressed="true"] { background:var(--green); color:white; }

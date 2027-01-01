@@ -1312,3 +1312,50 @@ def test_direct_export_ignores_successor_but_resolved_checks_rejected_history(cl
     assert [r["id"] for r in client.get(url).json()] == [first["id"]]
     assert client.get(url + "?scope=resolved").status_code == 409
     assert client.get(f"/api/jobs/{job}/evidence").status_code == 409
+
+
+def test_pending_review_groups_open_items_without_supplier_details(client):
+    job = submit(client, examples)
+    a, b, c = wait(client, job)
+    url = f"/api/jobs/{job}/summary"
+    summary = client.get(url).json()
+    assert sum(summary["pending"].values()) == 3
+    assert [row["next_review"] for row in summary["rows"]] == ["confirm", "missing", "conflict"]
+    assert [row["attention"] for row in summary["rows"]] == [[], ["价格"], ["价格"]]
+    assert decision(client, a, fields=quotes(a)).is_success
+    assert decision(client, b, "reject", note="合作方内部留言").is_success
+    result = client.get(url)
+    summary = result.json()
+    assert sum(summary["pending"].values()) == summary["counts"]["open"] == 1
+    assert summary["pending"]["conflict"] == 1
+    for row in summary["rows"][:2]:
+        assert "attention" not in row and "next_review" not in row
+    assert all(k not in result.text for k in ["合作方", "森屿", "99元", "119元", "暮野"])
+
+
+@pytest.mark.parametrize(
+    "status,attempts,step",
+    [
+        ("queued", 0, "waiting"),
+        ("running", 1, "waiting"),
+        ("failed", 2, "retry"),
+        ("failed", 3, "manual"),
+    ],
+)
+def test_failure_and_processing_do_not_masquerade_as_review(status, attempts, step):
+    from app.review_summary import next_review
+
+    assert next_review(dict(status=status, attempts=attempts)) == (step, [])
+
+
+def test_review_priority_does_not_expose_arbitrary_problem_text():
+    from app.review_summary import next_review
+
+    report = dict(issues=["内部供应商信息"], conflicts={"私有字段": [1]})
+    row = dict(status="review", category="服饰", report=report, error=None)
+    step, fields = next_review(row)
+    assert step == "inspect" and "私有字段" not in fields
+    report.update(conflicts={"尺码": [1]}, name_boundary={"品牌": "不应显示"})
+    assert next_review(row) == ("conflict", ["尺码"])
+    report.update(conflicts={}, issues=[], evidence={key: {} for key in fields})
+    assert next_review(row) == ("boundary", ["品牌", "商品名称"])
