@@ -138,9 +138,63 @@ $("samples").onclick = () => {
   $("file").value = "";
   $("input").value = JSON.stringify(cfg.examples, null, 2);
 };
+// Keep input untouched. Decisions apply only to this preview and its source.
+const repeatChoices = new Map();
+function duplicatePreview(data, box, lines) {
+  const pending = [], removed = new Set();
+  const panel = document.createElement("section");
+  panel.id = "repeated";
+  panel.innerHTML = `<strong>${data.duplicates.length} 组同类目重复资料</strong>
+    <p>按模型读取的原文比对。每组可保留全部，或只提交首条。不会改动输入框。</p>`;
+  const summary = document.createElement("strong");
+  summary.id = "import-count";
+  function collect() {
+    removed.clear();
+    pending.length = 0;
+    for (const {indices} of data.duplicates) {
+      const choice = repeatChoices.get(indices.join(","));
+      if (choice === "first") indices.slice(1).forEach(i => removed.add(i));
+      else if (choice !== "all") pending.push(indices[0]);
+    }
+    summary.textContent = pending.length ? "还有 " + pending.length + " 组待选择，整批未提交" :
+      "将提交 " + (data.total - removed.size) + " 条 · 跳过 " + removed.size + " 条";
+  }
+  for (const [n, group] of data.duplicates.entries()) {
+    const row = document.createElement("article");
+    const key = group.indices.join(",");
+    const category = data.items[group.indices[0]].category;
+    row.innerHTML = `<b>${esc(category)} · ${group.identical ? "原文相同" : "规范化后相同"}</b>
+      <nav aria-label="第 ${n+1} 组位置"></nav>
+      <select aria-label="第 ${n+1} 组处理方式">
+        <option value="">请选择处理方式</option><option value="all">保留全部 ${group.indices.length} 条</option>
+        <option value="first">仅保留第 ${group.positions[0]} ${lines ? "行":"条"}</option>
+      </select>`;
+    const select = row.querySelector("select");
+    select.value = repeatChoices.get(key) || "";
+    select.onchange = () => {
+      repeatChoices.set(key, select.value);
+      collect();
+    };
+    for (const position of group.positions) {
+      const el = document.createElement(lines ? "button" : "span");
+      el.textContent = "第 " + position + (lines ? " 行":" 条");
+      if (lines) {
+        el.type = "button";
+        el.className = "text";
+        el.onclick = () => selectImportLine(position);
+      }
+      row.querySelector("nav").append(el);
+    }
+    panel.append(row);
+  }
+  collect();
+  box.append(summary,panel);
+  return pending.length ? null : data.items.filter((_,i) => !removed.has(i));
+}
 let importRevision = 0;
 function clearImport() {
   importRevision++;
+  repeatChoices.clear();
   $("import-result").hidden = true;
   $("import-result").replaceChildren();
 }
@@ -178,12 +232,14 @@ async function checkImport() {
   box.hidden = false;
   box.classList.toggle("invalid", !!data.issues.length);
   box.replaceChildren();
+  box.scrollTop = 0;
   const title = document.createElement("strong");
   box.append(title);
   if (!data.issues.length) {
     const distribution = Object.entries(data.counts).map(([k,v]) => k + " " + v).join(" · ");
     title.textContent = data.format + " · " + data.total + " 条通过格式检查";
     box.append(distribution);
+    if (data.duplicates?.length) return duplicatePreview(data, box, lines);
     return data.items;
   }
   title.textContent = data.format + " · " + data.issues.length + " 处问题，整批未提交";

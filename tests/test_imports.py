@@ -92,3 +92,36 @@ def test_duplicate_keys_are_rejected_before_any_write(client, path, body):
     )
     assert result.status_code == 422 and "重复" in result.json()["detail"]
     assert client.get("/api/jobs").json() == []
+
+
+@pytest.mark.parametrize("array", [True, False])
+def test_detect_repeated_sources_in_model_input_order(client, array):
+    rows = [
+        dict(category="数码", text="💡灯；功率：１２Ｗ"),
+        dict(category="杯壶", text="杯子  蓝色"),
+        dict(category="数码", text="💡灯;功率:12W"),
+        dict(category="服饰", text="杯子 蓝色"),
+        dict(category="杯壶", text="杯子 蓝色"),
+        dict(category="数码", text="💡灯；功率：13W"),
+        dict(category="数码", text="💡灯；功率：１２Ｗ"),
+    ]
+    source = json.dumps(rows) if array else "\n\n".join(json.dumps(r) for r in rows)
+    result = check(client, source)
+    assert result["items"] == rows and result["total"] == 7
+    assert result["duplicates"] == [
+        dict(indices=[0, 2, 6], positions=[1, 3, 7] if array else [1, 5, 13], identical=False),
+        dict(indices=[1, 4], positions=[2, 5] if array else [3, 9], identical=False),
+    ]
+
+
+def test_identical_text_and_blank_lines_have_distinct_source_positions(client):
+    (group,) = check(client, "\n" + GOOD + "\n\n" + GOOD + "\n")["duplicates"]
+    assert group == dict(indices=[0, 1], positions=[2, 4], identical=True)
+    assert not check(client, "\n".join([GOOD, GOOD, DUP]))["duplicates"]
+
+
+def test_repetition_does_not_modify_post_contract(client):
+    rows = [json.loads(GOOD)] * 50
+    report = check(client, json.dumps(rows))
+    assert report["duplicates"][0]["positions"] == list(range(1, 51))
+    assert report["items"] == rows

@@ -6,7 +6,7 @@ from collections import Counter
 from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.domain import Item
+from app.domain import Item, clean
 
 LIMIT = 50
 
@@ -66,12 +66,36 @@ def _describe(errors):
     return "，".join(dict.fromkeys(messages))
 
 
+def repeated_inputs(items, positions):
+    """Identify equal inference inputs without collapsing supplier records."""
+    groups = {}
+    for index, item in enumerate(items):
+        groups.setdefault((item.category, clean(item.text)), []).append(index)
+    return [
+        dict(
+            indices=indices,
+            positions=[positions[i] for i in indices],
+            identical=len({items[i].text for i in indices}) == 1,
+        )
+        for indices in groups.values()
+        if len(indices) > 1
+    ]
+
+
 def inspect_source(source):
     text = source.removeprefix("\ufeff")
     array = text.lstrip().startswith("[")
     issues = []
     items = []
-    result = dict(format="JSON" if array else "JSONL", total=0, items=[], issues=issues, counts={})
+    positions = []
+    result = dict(
+        format="JSON" if array else "JSONL",
+        total=0,
+        items=[],
+        issues=issues,
+        counts={},
+        duplicates=[],
+    )
     if array:
         try:
             rows = _read(text)
@@ -101,10 +125,15 @@ def inspect_source(source):
             item = Item.model_validate(row)
             item.text.encode("utf-8")
             items.append(item)
+            positions.append(at)
         except ValidationError as exc:
             issues.append(dict(at=at, reason=_describe(exc.errors(include_input=False))))
         except (ValueError, RecursionError):
             issues.append(dict(at=at, reason="请检查 JSON 格式和字符编码"))
     if not issues:
-        result.update(items=items, counts=Counter(item.category for item in items))
+        result.update(
+            items=items,
+            counts=Counter(item.category for item in items),
+            duplicates=repeated_inputs(items, positions),
+        )
     return result

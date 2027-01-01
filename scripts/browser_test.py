@@ -721,6 +721,58 @@ def exercise(port, shots):
         expect(page.locator("#export")).to_be_enabled()
         page.locator("#audit summary").click()
         expect(page.locator("#events")).to_contain_text("已确认品牌与名称")
+        click("＋ 新建任务")
+        click("批量导入")
+        before = page.request.get(f"http://127.0.0.1:{port}/api/jobs").json()
+        rows = [
+            dict(category="数码", text="台灯💡；功率：１２Ｗ"),
+            dict(category="服饰", text="新款外套"),
+            dict(category="数码", text="台灯💡;功率:12W"),
+            dict(category="服饰", text="新款外套"),
+            dict(category="数码", text="台灯💡；功率：16W"),
+        ]
+        data = "\n\n".join(json.dumps(r, ensure_ascii=False) for r in rows)
+        page.fill("#input", data)
+        click("开始抽取 →")
+        groups = page.locator("#repeated select")
+        expect(groups).to_have_count(2)
+        expect(page.locator("#repeated")).to_contain_text("规范化后相同")
+        expect(page.locator("#repeated")).to_contain_text("原文相同")
+        click("第 5 行")
+        assert (
+            json.loads(
+                page.locator("#input").evaluate("e=>e.value.slice(e.selectionStart,e.selectionEnd)")
+            )
+            == rows[2]
+        )
+        groups.first.select_option("first")
+        click("开始抽取 →")
+        expect(page.locator("#import-count")).to_contain_text("还有 1 组待选择")
+        assert page.request.get(f"http://127.0.0.1:{port}/api/jobs").json() == before
+        page.fill("#input", json.dumps(rows, ensure_ascii=False))
+        expect(page.locator("#import-result")).to_be_hidden()
+        click("检查格式")
+        expect(groups.first).to_have_value("")
+        expect(page.locator("#repeated")).to_contain_text("第 3 条")
+        page.fill("#input", data)
+        click("检查格式")
+        groups.first.select_option("first")
+        groups.last.select_option("all")
+        expect(page.locator("#import-count")).to_contain_text("将提交 4 条")
+        expect(page.locator("#input")).to_have_value(data)
+        for width in (320, 390, 1440):
+            page.set_viewport_size({"width": width, "height": 960})
+            for target in ("#create", "#import-result", "#repeated"):
+                assert page.locator(target).evaluate("e=>e.scrollWidth<=e.clientWidth"), target
+            if shots:
+                page.locator("#import-result").screenshot(path=shots / f"duplicates-{width}.png")
+        with page.expect_request(
+            lambda r: r.url.endswith("/api/jobs") and r.method == "POST"
+        ) as sent:
+            click("开始抽取 →")
+        assert sent.value.post_data_json["items"] == [rows[i] for i in (0, 1, 3, 4)]
+        expect(page.locator("#create")).to_be_hidden()
+        expect(page.locator("#queue .entry")).to_have_count(4)
         assert not errors, errors
         print("OK", port)
         browser.close()

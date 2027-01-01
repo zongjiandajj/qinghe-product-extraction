@@ -906,3 +906,10 @@ th {
 #name-boundary label { display:flex; align-items:flex-start; gap:8px; margin:12px 0; cursor:pointer; }
 #name-verified { width:18px; height:18px; margin:2px 0; flex:none; accent-color:var(--green); }
 #name-merge { max-width:100%; white-space:normal; }
+
+#import-result:has(#repeated) { max-height: min(350px, 46vh); background:#fbf6e7; color:#684821; }
+#repeated p { margin:4px 0; color:inherit; }
+#repeated article { border-top:1px solid #e7d8b5; padding:9px 0; }
+#repeated nav { display:flex; flex-wrap:wrap; gap:4px 14px; margin:3px 0 8px; }
+#repeated select { min-width:0; width:100%; max-width:100%; }
+#import-count { margin-top:10px; color:#81410b; }
