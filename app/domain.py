@@ -523,8 +523,8 @@ SIZE_JOIN = re.compile(r"码? *(?:、|,|或|和|/|至|~|-) *")
 # End the zero count at a field boundary so 0.5, 01, and 0元 do not match.
 ZERO_COUNT = r"(?:剩余|可售)?库存 *[:为是]? *(?:零|0+(?:[.]0+)?) *(?:件|套|个)?(?=$|[ ,;|。)\n])"
 NO_STOCK = re.compile(
-    rf"码? *(?:[,(;|。\n] *)?(?:已经|已|暂时|暂)?"
-    rf"(?:售罄|售完|缺货|断货|无货|暂无库存|无库存|下架|待确认|{ZERO_COUNT})"
+    rf"码? *(?:[,(;|。\n] *)?(?P<note>(?:已经|已|暂时|暂)?"
+    rf"(?:售罄|售完|缺货|断货|无货|暂无库存|无库存|下架|待确认|{ZERO_COUNT}))"
 )
 # A standalone sold-out field applies to the whole one-item listing,
 # regardless of where the supplier placed the size label.
@@ -540,6 +540,20 @@ SIZE_PLACEHOLDER = re.compile(
 def size_warning(text):
     spans = []
     blocked = []
+    notes = {}
+
+    def record(start, quote):
+        notes[start] = dict(start=start, end=start + len(quote), quote=quote)
+
+    # Use segment offsets, not text.find: a repeated phrase in an unrelated
+    # product name or historical stock label must not be highlighted.
+    cursor = 0
+    for part in segments(text):
+        at = text.index(part, cursor)
+        cursor = at + len(part)
+        if SOLD_SEGMENT.fullmatch(part.strip()):
+            record(at + len(part) - len(part.lstrip()), part.strip())
+
     for m in DECLARED_SIZE.finditer(text):
         left, right = text[: m.start()], text[m.end() :]
         linked = spans and SIZE_JOIN.fullmatch(text[spans[-1]["end"] : m.start()])
@@ -553,18 +567,22 @@ def size_warning(text):
             continue
         span = dict(quote=m[0], start=m.start(), end=m.end())
         spans.append(span)
-        if NO_STOCK.match(right):
+        if note := NO_STOCK.match(right):
             blocked.append(span)
+            record(m.end() + note.start("note"), note["note"].rstrip())
+    ordered = [notes[key] for key in sorted(notes)]
     if len({s["quote"].upper() for s in spans}) > 1:
-        return "多个候选值，请按尺码分别提交", spans
-    if blocked or any(SOLD_SEGMENT.fullmatch(p.strip()) for p in segments(text)):
-        return "库存或上架状态待核实", blocked or spans
-    return "", []
+        return "多个候选值，请按尺码分别提交", spans, ordered
+    if ordered:
+        return "库存或上架状态待核实", blocked or spans, ordered
+    return "", [], []
 
 
 def review_size(item, report):
     text = clean(item.text)
-    message, spans = size_warning(text)
+    message, spans, notes = size_warning(text)
+    if notes:
+        report["stock_notes"] = notes
     candidate = report["evidence"].get("尺码")
     if message and not spans and candidate:
         spans = [candidate]
@@ -579,7 +597,7 @@ def review_size(item, report):
         else:
             candidate.update(start=start, end=start + len(quote))
             return
-    else:
+    elif not message:
         return
     if not any(s.startswith("尺码 · 多个候选值") for s in report["issues"]):
         report["issues"].append(f"尺码 · {message}")

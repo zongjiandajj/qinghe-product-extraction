@@ -205,3 +205,26 @@ def test_missing_size_is_not_an_arbitrary_literal(tail):
 def test_inventory_controls(suffix):
     r = check("尺码:M；" + suffix, "M")
     assert r["values"]["尺码"] == "M" and not r["conflicts"]
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("🧶历史库存：0件；尺码：Ｍ；库存：０件", ["库存:0件"]),
+        ("尺码:L码（暂时无货）", ["暂时无货"]),
+        ("已售罄；尺码:L；库存为零", ["已售罄", "库存为零"]),
+        ("尺码:S已缺货；另有尺码:M；库存:0件", ["已缺货", "库存:0件"]),
+        ("尺码:均码；已售罄", ["已售罄"]),
+        ("库存:0件；尺码:待补充", ["库存:0件"]),
+        ("尺码:EU 40 / 库存：０件", ["库存:0件"]),
+    ],
+)
+def test_stock_notes_have_independent_source_offsets(text, expected):
+    source = clean(text)
+    report = review_candidates(Item(category="服饰", text=text), "{}")
+    notes = report["stock_notes"]
+    assert [p["quote"] for p in notes] == expected
+    assert [source[p["start"] : p["end"]] for p in notes] == expected
+    if "历史" in source:
+        assert notes[0]["start"] == source.rindex("库存")
+    assert "尺码" in report["required_missing"]
