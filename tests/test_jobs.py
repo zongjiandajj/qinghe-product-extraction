@@ -1233,3 +1233,82 @@ def test_csv_check_rejects_modified_download_or_evidence(csv_pair, damage):
         bundle["items"][1]["approved"] = False
     with pytest.raises(ValueError):
         verify_csv(changed.get(damage, text), bundle)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "price",
+        "empty",
+        "offset",
+        "duplicate",
+        "orphan",
+        "no_catalog",
+        "approved_time",
+        "event",
+        "hidden_field",
+        "wrong_form",
+    ],
+)
+def test_every_download_requires_the_approved_record(client, tmp_path, fault):
+    job = submit(client, [examples[0], examples[0]])
+    first, last = wait(client, job)
+    for row in (first, last):
+        assert decision(client, row, fields=quotes(row)).is_success
+    store = Store(tmp_path / "test.db")
+    with store.connect(True) as db:
+        item = last["id"]
+        current = db.execute("SELECT record FROM catalog WHERE item=?", (item,)).fetchone()[0]
+        record = json.loads(current)
+        if fault == "price":
+            record["values"]["价格"] = "99999.00"
+        elif fault == "offset":
+            record["evidence"]["价格"]["start"] += 1
+        elif fault == "hidden_field":
+            record["values"]["id"] = "private"
+        elif fault == "orphan":
+            db.execute("UPDATE items SET status='review' WHERE id=?", (item,))
+        elif fault == "no_catalog":
+            db.execute("DELETE FROM catalog WHERE item=?", (item,))
+        elif fault == "approved_time":
+            db.execute("UPDATE catalog SET approved=-5 WHERE item=?", (item,))
+        elif fault == "event":
+            db.execute("DELETE FROM events WHERE kind='approve' AND item=?", (item,))
+        elif fault == "wrong_form":
+            db.execute("UPDATE events SET detail='{}' WHERE kind='approve' AND item=?", (item,))
+        raw = json.dumps(record)
+        if fault == "duplicate":
+            raw = '{"values":{},' + raw[1:]
+        if fault == "empty":
+            raw = "[]"
+        db.execute("UPDATE catalog SET record=? WHERE item=?", (raw, item))
+    for path in (
+        "evidence",
+        "export",
+        "export?format=csv",
+        "export?scope=resolved",
+        "export?scope=resolved&format=csv",
+    ):
+        res = client.get(f"/api/jobs/{job}/" + path)
+        assert res.status_code == 409
+        assert "content-disposition" not in res.headers
+        assert "山岚" not in res.text and "99999" not in res.text
+
+
+def test_direct_export_ignores_successor_but_resolved_checks_rejected_history(client, tmp_path):
+    job = submit(client, [examples[0], examples[1]])
+    first, old = wait(client, job)
+    assert decision(client, first, fields=quotes(first)).is_success
+    assert decision(client, old, "reject", note="补充售价").is_success
+    old = wait(client, job)[1]
+    new = wait(client, correction(client, old, examples[1]["text"] + "；售价：108元").json()["id"])[
+        0
+    ]
+    assert decision(client, new, fields=quotes(new)).is_success
+    url = f"/api/jobs/{job}/export"
+    assert [r["id"] for r in client.get(url + "?scope=resolved").json()] == [first["id"], new["id"]]
+    with Store(tmp_path / "test.db").connect(True) as db:
+        db.execute("UPDATE events SET detail='[]' WHERE kind='reject'")
+    assert [r["id"] for r in client.get(url).json()] == [first["id"]]
+    assert client.get(url + "?scope=resolved").status_code == 409
+    assert client.get(f"/api/jobs/{job}/evidence").status_code == 409

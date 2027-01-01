@@ -267,19 +267,12 @@ def create_app(path=None, predict=None, kind=None):
         format: Literal["json", "csv"] = "json",
         scope: Literal["batch", "resolved"] = "batch",
     ):
-        if scope == "resolved":
-            rows = store.reconciliation(job, export=True)
-            prefix = "resolved"
-        else:
-            rows = [
-                {"id": r["id"], "类目": r["category"], **r["record"]["values"]}
-                for r in store.get(job)["items"]
-                if r["record"]
-            ]
-            if not rows:
-                raise Conflict("还没有已入库商品")
-            prefix = "products"
-        headers = {"Content-Disposition": f'attachment; filename="{prefix}-{job}.{format}"'}
+        rows = store.export_products(job, resolved=scope == "resolved")
+        prefix = "resolved" if scope == "resolved" else "products"
+        headers = {
+            "Content-Disposition": f'attachment; filename="{prefix}-{job}.{format}"',
+            "Cache-Control": "private, no-store",
+        }
         if format == "json":
             return JSONResponse(rows, headers=headers)
         return Response(

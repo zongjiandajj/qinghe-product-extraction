@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -18,6 +19,7 @@ from app.domain import (
     parse,
     review_candidates,
     review_fields,
+    schema,
 )
 from app.inference import Hybrid
 
@@ -137,9 +139,11 @@ def checked_approval(row, evidence):
 def checked_record(raw, category, source):
     """Check offsets against the same normalized source sent with the file."""
     try:
-        record = json.loads(raw)
+        record = parse(raw)
         values, evidence = record["values"], record["evidence"]
-        if set(REQUIRED[category]) <= values.keys() == evidence.keys() and all(
+        if set(REQUIRED[category]) <= values.keys() == evidence.keys() <= schema(category)[
+            "properties"
+        ].keys() and all(
             type(span["start"]) is int
             and type(span["end"]) is int
             and 0 <= span["start"] < span["end"] <= len(source)
@@ -381,47 +385,67 @@ class Store:
 
     def reconciliation(self, job, *, export=False):
         """Follow each slot to its last submission in a single read snapshot."""
+        if export:
+            return self.export_products(job, resolved=True)
         with self.connect() as db:
             require(db.execute("SELECT id FROM jobs WHERE id=?", (job,)).fetchone())
             # Each edge is unique and strictly increases the item ID (DDL).
             leaves = db.execute(
                 CHAIN
                 + """
-                   SELECT c.original,c.depth,i.id,i.job,i.category,i.status,k.record
+                   SELECT c.original,c.depth,i.id,i.job,i.category,i.status,k.item AS stored
                    FROM chain c JOIN items i ON i.id=c.item
                    LEFT JOIN catalog k ON k.item=c.item
                    WHERE NOT EXISTS (SELECT 1 FROM corrections r WHERE r.original=c.item)
                    ORDER BY c.original""",
                 (job,),
             ).fetchall()
-        rows, products = [], []
+        rows = []
+        approved = 0
         for position, leaf in enumerate(leaves, 1):
             row = dict(leaf)
-            record = row.pop("record")
-            row["position"] = position
-            rows.append(row)
-            if record and row["status"] == "approved":
-                products.append(
-                    {
-                        "原条目": row["original"],
-                        "id": row["id"],
-                        "类目": row["category"],
-                        **json.loads(record)["values"],
-                    }
-                )
-        complete = bool(rows) and len(products) == len(rows)
-        if export:
-            if not complete:
-                raise Conflict("请先完成所有商品的复核和补交入库")
-            return products
-        return dict(total=len(rows), approved=len(products), complete=complete, rows=rows)
+            if row.pop("stored") is not None and row["status"] == "approved":
+                approved += 1
+            rows.append(dict(row, position=position))
+        return dict(
+            total=len(rows),
+            approved=approved,
+            complete=bool(rows) and approved == len(rows),
+            rows=rows,
+        )
+
+    def export_products(self, job, *, resolved=False):
+        """Project only checked fields. Never expose notes or candidate data."""
+        rows = self._verified_items(job, resolved)
+        return [
+            {
+                **({"原条目": row["original"]} if resolved else {}),
+                "id": row["id"],
+                "类目": row["category"],
+                **row["values"],
+            }
+            for row in rows
+        ]
 
     def evidence_bundle(self, job):
         """Keep every version in input order, without exporting raw model logs."""
+        items = self._verified_items(job, True)
+        version = 2 if any("confirmed_name" in item for item in items) else 1
+        return dict(version=version, job=job, items=items)
+
+    def _verified_items(self, job, resolved):
+        # Batch downloads intentionally ignore replacements in other jobs.
+        scope = (
+            CHAIN
+            if resolved
+            else """WITH chain(original,item,depth) AS (
+            SELECT id,id,0 FROM items WHERE job=?
+        )"""
+        )
         with self.connect() as db:
             require(db.execute("SELECT id FROM jobs WHERE id=?", (job,)).fetchone())
             rows = db.execute(
-                CHAIN
+                scope
                 + """
                 SELECT c.original,c.depth,i.id,i.job,i.category,i.text,i.status,
                        k.record,k.approved,i.report,e.kind AS decision,e.detail
@@ -436,16 +460,32 @@ class Store:
         items = []
         for original, versions in groupby(rows, key=lambda r: r["original"]):
             *previous, final = versions
-            if final["status"] != "approved" or not final["record"]:
+            if (final["status"] == "approved") != (final["record"] is not None):
+                raise Conflict("入库状态与商品记录不一致，请核实")
+            if final["status"] != "approved" and not resolved:
+                continue
+            if final["status"] != "approved":
                 raise Conflict("请先完成所有商品的复核和补交入库")
             revisions = []
             for row in previous:
-                reason = json.loads(row["detail"] or "{}").get("note")
-                if row["status"] != "rejected" or row["decision"] != "reject" or not reason:
+                try:
+                    reason = parse(row["detail"] or "{}").get("note")
+                except (ValueError, AttributeError):
+                    reason = None
+                if (
+                    row["status"] != "rejected"
+                    or row["decision"] != "reject"
+                    or row["record"] is not None
+                    or row["category"] != final["category"]
+                    or not isinstance(reason, str)
+                    or not reason.strip()
+                ):
                     raise Conflict("退回记录不完整，无法导出证据")
                 revisions.append(
                     dict(id=row["id"], job=row["job"], source=clean(row["text"]), reason=reason)
                 )
+            if type(final["approved"]) not in (int, float) or not 0 < final["approved"] < math.inf:
+                raise Conflict("入库时间无效，请核实")
             source = clean(final["text"])
             values, evidence = checked_record(final["record"], final["category"], source)
             changes, confirmed = checked_approval(final, evidence)
@@ -465,9 +505,8 @@ class Store:
                 )
             )
         if not items:
-            raise Conflict("没有可导出的入库证据")
-        version = 2 if any("confirmed_name" in item for item in items) else 1
-        return dict(version=version, job=job, items=items)
+            raise Conflict("没有可导出的入库证据" if resolved else "还没有已入库商品")
+        return items
 
     def history(self, item):
         with self.connect() as db:
