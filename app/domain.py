@@ -526,6 +526,11 @@ NO_STOCK = re.compile(
     rf"码? *(?:[,(;|。\n] *)?(?:已经|已|暂时|暂)?"
     rf"(?:售罄|售完|缺货|断货|无货|暂无库存|无库存|下架|待确认|{ZERO_COUNT})"
 )
+# A standalone sold-out field applies to the whole one-item listing,
+# regardless of where the supplier placed the size label.
+SOLD_SEGMENT = re.compile(
+    rf"(?:已经|已|暂时|暂)?(?:售罄|售完|缺货|断货|无货|暂无库存|无库存|下架|{ZERO_COUNT})"
+)
 SIZE_PLACEHOLDER = re.compile(
     r"(?:暂?未(?:提供|填写|标注|确定|更新)|待(?:补充|补|更新|确认|定)|暂无|不详|未知|"
     r"(?:请)?(?:咨询|联系)客服|(?:请)?(?:参?见|查看)详情页)(?:尺码|信息)?"
@@ -552,8 +557,8 @@ def size_warning(text):
             blocked.append(span)
     if len({s["quote"].upper() for s in spans}) > 1:
         return "多个候选值，请按尺码分别提交", spans
-    if blocked:
-        return "库存或上架状态待核实", blocked
+    if blocked or any(SOLD_SEGMENT.fullmatch(p.strip()) for p in segments(text)):
+        return "库存或上架状态待核实", blocked or spans
     return "", []
 
 
@@ -561,6 +566,8 @@ def review_size(item, report):
     text = clean(item.text)
     message, spans = size_warning(text)
     candidate = report["evidence"].get("尺码")
+    if message and not spans and candidate:
+        spans = [candidate]
     if spans:
         report["conflicts"]["尺码"] = spans
     elif candidate:

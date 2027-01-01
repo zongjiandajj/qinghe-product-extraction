@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app.distractions import fingerprint
 from app.domain import Item, review_candidates
-from app.inference import engine
+from app.inference import Hybrid, engine
 from app.spec_pairs import ARMS
 from scripts.evaluate import predict_rows
 
@@ -109,10 +109,23 @@ def replay(folder, name):
     ):
         raise ValueError("输入或方案不同")
     current = score(batch["predictions"])
+    # Only substitute locally produced rule outputs on actual rule routes.
+    # Keep the frozen model output on every adapter route.
+    routed = []
+    rule_ids = []
+    for row in batch["predictions"]:
+        item = Item(category=row["category"], text=row["text"])
+        route, predict = Hybrid(None).select(item)
+        if route == "rules":
+            rule_ids.append(row["id"])
+            row = dict(row, raw=predict(item))
+        routed.append(row)
     original = batch["original"]
     return dict(
         archived=summarize(original),
         current=summarize(current),
+        hybrid=summarize(score(routed)),
+        rule_routes=len(rule_ids),
         changed=[k for k, v in current.items() if original[k] != v],
     )
 

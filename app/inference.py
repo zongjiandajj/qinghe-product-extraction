@@ -88,6 +88,11 @@ PROMO_SEGMENT = re.compile(
 DELIVERY_SEGMENT = re.compile(rf"(?:{TERM} *(?:才|可享|享)?)? *(?:{FREIGHT_BENEFIT.pattern})")
 
 
+# This is an inventory note, never an output field. Restrict it to a
+# single, explicit, positive integer count for one garment listing.
+POSITIVE_STOCK = re.compile(r"(?:可售)?库存 *: *[1-9][0-9]{0,5} *件")
+
+
 class Hybrid:
     """Use rules only for complete, unambiguous, fully tagged records."""
 
@@ -106,9 +111,14 @@ class Hybrid:
             return "adapter", "有多项配送或价格优惠"
         if promotions > 1:
             return "adapter", "存在多笔条件价"
+        stock = [p for p in plain if POSITIVE_STOCK.fullmatch(p.strip())]
+        if stock:
+            if item.category != "服饰" or len(stock) != 1 or promotions or delivery:
+                return "adapter", "库存说明不单一或另含优惠"
+            plain.remove(stock[0])
         # Check field completeness on the remaining tags only. Extract and
         # validate against the untouched source, including the excluded offer.
-        pairs = tagged(";".join(plain)) if promotions or delivery else tagged(text)
+        pairs = tagged(";".join(plain)) if promotions or delivery or stock else tagged(text)
         # One recognized, unique key per segment. Never discard a free-text tail.
         if not pairs:
             return "adapter", "未找到可用标签"
@@ -126,6 +136,8 @@ class Hybrid:
             return "adapter", "字段证据或格式未通过校验"
         if checked["required_missing"]:
             return "adapter", "缺少必填项 " + "、".join(checked["required_missing"])
+        if stock:
+            return "rules", "已核对单一尺码和正库存件数，库存不写入商品字段"
         if promotions:
             amounts = checked["amounts"]
             if (
