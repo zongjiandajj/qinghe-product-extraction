@@ -137,3 +137,71 @@ def test_no_conflict_for_unrelated_codes_or_repeated_size(text, value):
     report = check(text, value)
     assert report["values"]["尺码"] == value.upper()
     assert not report["conflicts"].get("尺码")
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "M；库存：0件",
+        "M；库存为零",
+        "M；库存为０",
+        "M；库存 0.00 件",
+        "M；暂时缺货",
+        "M（已售罄）",
+        "M，已下架",
+        "M；无库存",
+        "M；库存0件",
+        "M；剩余库存：0",
+        "M；库存: 00 件",
+        "M｜售完",
+        "M；库存：零件",
+    ],
+)
+def test_sold_size_evidence_survives_an_empty_model_output(tail):
+    text = "尺码：" + tail
+    for value in ("M", tail, None):
+        fields = {} if value is None else dict(尺码=value)
+        r = review_candidates(Item(category="服饰", text=text), json.dumps(fields))
+        assert "尺码" not in r["values"]
+        assert "尺码" in r["required_missing"]
+        assert r["conflicts"]["尺码"] == [dict(quote="M", start=3, end=4)]
+        assert any("库存" in issue for issue in r["issues"])
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "待补充",
+        "待定",
+        "未填写",
+        "请咨询客服",
+        "未标注",
+        "暂未提供",
+        "待更新",
+        "见详情页",
+        "暂无尺码",
+    ],
+)
+def test_missing_size_is_not_an_arbitrary_literal(tail):
+    assert "尺码" in check("尺码：" + tail, tail)["required_missing"]
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "库存：10件",
+        "库存：0.5件",
+        "库存：01件",
+        "库存不为零",
+        "未售罄",
+        "外仓库存：0件",
+        "其他颜色已售罄",
+        "库存:100",
+        "库存：0元起",
+        "库存：0.01",
+        "历史库存：0件",
+    ],
+)
+def test_inventory_controls(suffix):
+    r = check("尺码:M；" + suffix, "M")
+    assert r["values"]["尺码"] == "M" and not r["conflicts"]

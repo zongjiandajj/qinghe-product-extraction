@@ -519,7 +519,17 @@ DECLARED_SIZE = re.compile(
 )
 SIZE_CUE = re.compile(r"(?:尺码|号型|码数|可选(?:大码|小码)?)[ :为是]*$")
 SIZE_JOIN = re.compile(r"码? *(?:、|,|或|和|/|至|~|-) *")
-NO_STOCK = re.compile(r"码? *(?:已|已经|暂时)?(?:售罄|售完|缺货|断货|无货|暂无库存|下架|待确认)")
+# Only associate an immediately adjacent inventory statement with this size.
+# End the zero count at a field boundary so 0.5, 01, and 0元 do not match.
+ZERO_COUNT = r"(?:剩余|可售)?库存 *[:为是]? *(?:零|0+(?:[.]0+)?) *(?:件|套|个)?(?=$|[ ,;|。)\n])"
+NO_STOCK = re.compile(
+    rf"码? *(?:[,(;|。\n] *)?(?:已经|已|暂时|暂)?"
+    rf"(?:售罄|售完|缺货|断货|无货|暂无库存|无库存|下架|待确认|{ZERO_COUNT})"
+)
+SIZE_PLACEHOLDER = re.compile(
+    r"(?:暂?未(?:提供|填写|标注|确定|更新)|待(?:补充|补|更新|确认|定)|暂无|不详|未知|"
+    r"(?:请)?(?:咨询|联系)客服|(?:请)?(?:参?见|查看)详情页)(?:尺码|信息)?"
+)
 
 
 def size_warning(text):
@@ -574,6 +584,8 @@ def review_size(item, report):
 
 
 def size_start(text, value):
+    if SIZE_PLACEHOLDER.fullmatch(value) or NO_STOCK.match(value):
+        raise ValueError("请补充可售尺码")
     if re.fullmatch(r"(?:宽松|修身|合身|直筒|束脚|常规|紧身)(?:型|版)?", value):
         raise ValueError("版型不能代替尺码")
     typical = re.fullmatch(SIZE_TOKEN + r"码?", value, re.I)
@@ -583,6 +595,8 @@ def size_start(text, value):
     for match in re.finditer(re.escape(value), text):
         left, right = text[: match.start()], text[match.end() :]
         explicit = re.search("尺码[:为是 ]*$", left)
+        if NO_STOCK.match(right):
+            continue
         if not typical and (not explicit or re.search(r"元|厘米|件|公斤|折|%", value)):
             continue
         if NON_SIZE_LABEL.search(left) or re.search(r"[A-Za-z0-9./+-]$", left):

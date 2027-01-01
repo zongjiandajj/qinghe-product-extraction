@@ -1359,3 +1359,18 @@ def test_review_priority_does_not_expose_arbitrary_problem_text():
     assert next_review(row) == ("conflict", ["尺码"])
     report.update(conflicts={}, issues=[], evidence={key: {} for key in fields})
     assert next_review(row) == ("boundary", ["品牌", "商品名称"])
+
+
+def test_no_stock_or_placeholder_cannot_be_approved(client):
+    base = "品名:海风背心；品类:背心；价格:85元；尺码:"
+    rows = [
+        dict(category="服饰", text=base + v) for v in ("M；库存：０件", "待补充", "M；库存：10件")
+    ]
+    job = submit(client, rows)
+    sold, unknown, single = wait(client, job)
+    for row, value in [(sold, "M"), (unknown, "待补充")]:
+        fields = dict(quotes(row), 尺码=value)
+        assert not preview(client, row, fields).json()["approvable"]
+        assert decision(client, row, fields=fields).status_code == 422
+    assert decision(client, single, fields=quotes(single)).is_success
+    assert [x["尺码"] for x in client.get(f"/api/jobs/{job}/export").json()] == ["M"]
